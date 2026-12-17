@@ -354,7 +354,7 @@ def select_study_layers(profile: list[dict[str, Any]], override: str = "auto") -
     # Score combines late-MLP pathological surge magnitude with strong loop separability (AUROC)
     cands_sorted = sorted(
         cands,
-        key=lambda r: float(r["mlp_shift_norm"]) * max(float(r["loop_sep_auroc"]) - 0.5, 0.01),
+        key=lambda r: float(r["mlp_diff_norm"]) * max(float(r["auroc_x"]) - 0.5, 0.01),
         reverse=True,
     )
     # Pick top 3 preferring >= 2 layer spacing so edits don't stack solely on one bottleneck
@@ -411,7 +411,7 @@ def _compile_arm_tensors(
     if arm_key == "baseline":
         return None, {"method": "baseline"}
     if arm_key == "uncond_a0.8":
-        return compile_uncond_subspace(gmap, layer_stats, study_layers, alpha=uncond_alpha, action_mode="resolve")
+        return compile_uncond_subspace(gmap, layer_stats, study_layers, alpha=uncond_alpha)
     if arm_key == "oblique_res":
         return compile_oblique_nullspace(gmap, layer_stats, study_layers, alpha=oblique_alpha, action_mode="resolve")
     if arm_key == "random_matched":
@@ -687,38 +687,48 @@ def main() -> None:
             profile = json.loads(profile_json.read_text(encoding="utf-8"))["layers"]
         else:
             t0 = time.time()
+            trace_device = "cuda" if torch.cuda.is_available() else "cpu"
+            trace_dtype = torch.bfloat16 if trace_device == "cuda" else torch.float32
             parity = verify_hf_gguf_ffn_parity(hf_dir, base_gguf, check_layers=(0, 15, 31))
             print(f"  [parity] Verified HF<->GGUF SwiGLU parity: max_diff={parity['max_abs_diff_all']:.2e}", flush=True)
 
-            tok = AutoTokenizer.from_pretrained(str(hf_dir))
-            path_t, healthy_t, resolve_t, preserve_t, counts = load_cal_trajectories_augmented(tok, base_out)
-            print("  Calibration trajectories:", json.dumps(counts), flush=True)
+            if stats_pkl.exists():
+                print(f"  [resume] Loading already-traced activations from {stats_pkl}...", flush=True)
+                with stats_pkl.open("rb") as f:
+                    pl = pickle.load(f)
+                layer_stats, counts = pl["layer_stats"], pl["counts"]
+            else:
+                tok = AutoTokenizer.from_pretrained(str(hf_dir))
+                path_t, healthy_t, resolve_t, preserve_t, counts = load_cal_trajectories_augmented(tok, base_out)
+                print("  Calibration trajectories:", json.dumps(counts), flush=True)
 
-            trace_device = "cuda" if torch.cuda.is_available() else "cpu"
-            trace_dtype = torch.bfloat16 if trace_device == "cuda" else torch.float32
-            print(f"  Loading HF Llama-8B ({trace_dtype} on {trace_device}) with Identity lm_head...", flush=True)
-            model = AutoModelForCausalLM.from_pretrained(str(hf_dir), torch_dtype=trace_dtype)
-            model.lm_head = torch.nn.Identity()
-            model.eval()
-            model.to(trace_device)
+                print(f"  Loading HF Llama-8B ({trace_dtype} on {trace_device}) with Identity lm_head...", flush=True)
+                model = AutoModelForCausalLM.from_pretrained(str(hf_dir), torch_dtype=trace_dtype)
+                model.lm_head = torch.nn.Identity()
+                model.eval()
+                model.to(trace_device)
 
-            layer_stats = collect_layer_activations(
-                model,
-                tok,
-                path_texts=path_t,
-                healthy_texts=healthy_t,
-                resolve_texts=resolve_t,
-                preserve_texts=preserve_t,
-                max_seq_len=384,
-            )
-            del model
-            gc.collect()
-            if torch.cuda.is_available():
-                torch.cuda.empty_cache()
+                layer_stats = collect_layer_activations(
+                    model,
+                    tok,
+                    path_texts=path_t,
+                    healthy_texts=healthy_t,
+                    resolve_texts=resolve_t,
+                    preserve_texts=preserve_t,
+                    max_seq_len=384,
+                )
+                del model
+                gc.collect()
+                if torch.cuda.is_available():
+                    torch.cuda.empty_cache()
 
-            with stats_pkl.open("wb") as f:
-                pickle.dump({"layer_stats": layer_stats, "counts": counts}, f)
-            profile = analyze_layers(layer_stats)
+                with stats_pkl.open("wb") as f:
+                    pickle.dump({"layer_stats": layer_stats, "counts": counts}, f)
+
+            reader = GGUFReader(str(base_gguf), mode="r")
+            gmap = {t.name: t for t in reader.tensors}
+            profile = analyze_layers(layer_stats, gmap)
+            del gmap, reader
             profile_json.write_text(
                 json.dumps(
                     {
@@ -737,11 +747,11 @@ def main() -> None:
             )
             print(f"  [profile] Completed all {len(profile)} layers in {time.time() - t0:.1f}s!", flush=True)
 
-        print("  Layer | ResNorm | MLPNorm | ShiftNorm | LoopAUROC | VB_std | Dorm32/Med", flush=True)
+        print("  Layer | ResDiff | MLPDiff | LoopProj | AUROC_X | VB_std | Dorm32/Med", flush=True)
         for r in profile:
             print(
-                f"  L{r['layer']:02d}   | {r['res_norm_healthy']:7.2f} | {r['mlp_norm_healthy']:7.2f} | "
-                f"{r['mlp_shift_norm']:9.3f} | {r['loop_sep_auroc']:9.4f} | {r['vb_std']:6.4f} | {r['dormant32_ratio']:9.4f}",
+                f"  L{r['layer']:02d}   | {r['res_diff_norm']:7.2f} | {r['mlp_diff_norm']:7.2f} | "
+                f"{r['mlp_loop_proj']:8.3f} | {r['auroc_x']:7.4f} | {r['vb_std']:6.4f} | {r['dormant_32_to_median']:10.4f}",
                 flush=True,
             )
         chosen_layers = select_study_layers(profile, a.study_layers)
@@ -798,8 +808,8 @@ def main() -> None:
                     noop_paths[k_sz][qt] = nq
 
             candidates = [
-                ("uncond_a0.6", compile_uncond_subspace(gmap, layer_stats, [audit_layer], alpha=0.6, action_mode="resolve"), None),
-                ("sparse64_a1.0", compile_sparse_cols(gmap, layer_stats, [audit_layer], alpha=1.0, k_cols=64, action_mode="resolve"), None),
+                ("uncond_a0.6", compile_uncond_subspace(gmap, layer_stats, [audit_layer], alpha=0.6), None),
+                ("sparse64_a1.0", compile_sparse_cols(gmap, layer_stats, [audit_layer], alpha=1.0, top_k=64), None),
                 ("oblique_a0.35", compile_oblique_nullspace(gmap, layer_stats, [audit_layer], alpha=0.35, action_mode="resolve"), None),
                 ("dormant32_scattered", compile_dormant_if_then(gmap, layer_stats, [audit_layer], alpha=0.40, k_neurons=32, block_size=32, block_align=False, gauge_balance=True, action_mode="resolve"), None),
                 ("ba_wsc_32_aligned", compile_dormant_if_then(gmap, layer_stats, [audit_layer], alpha=0.40, k_neurons=32, block_size=32, block_align=True, gauge_balance=True, action_mode="resolve"), 32),
