@@ -1,0 +1,52 @@
+{
+  "schema": "wsp_eval_v1",
+  "tag": "llama8b_ood_oblique_res_Q3_K_M_gsm8k100",
+  "started_utc": "2026-12-17T16:26:44.933683+00:00",
+  "model_path": "/content/wsp_work/artifacts/deepseek_r1_llama_8b/tmp/ood_oblique_res_Q3_K_M.gguf",
+  "model_sha256": "c45594fe6c53d214ea8cd33a1e919ac8749b2c6e83f88dd8f5fe9b4086c02f81",
+  "model_bytes": 4018925312,
+  "dataset_path": "/content/weight-space-programming/datasets/wsp/test_gsm8k_250.jsonl",
+  "dataset_sha256": "adad9d21c6985d0cbb8f8554a7f4353ec7b88f7f0c37fd011d387bb0847a1dc4",
+  "benchmark": "gsm8k",
+  "num_items": 100,
+  "max_tokens": 2048,
+  "temperature": 0.6,
+  "top_p": 0.95,
+  "top_k": 20,
+  "seed": 42,
+  "enable_thinking": true,
+  "system_prompt": null,
+  "sampling_extra": {},
+  "parallel": 24,
+  "ctx_size": 61440,
+  "device": "auto",
+  "ngl": 99,
+  "llama_version": [
+    "version: 1.2.0-dev (build 1, commit 4fd7910)",
+    "built with GNU 13.3.0 for Linux x86_64"
+  ],
+  "server_start": {
+    "cmd": [
+      "llama-server",
+      "-m",
+      "/content/wsp_work/artifacts/deepseek_r1_llama_8b/tmp/ood_oblique_res_Q3_K_M.gguf",
+      "--host",
+      "127.0.0.1",
+      "--port",
+      "43041",
+      "-ngl",
+      "99",
+      "-c",
+      "61440",
+      "-np",
+      "24",
+      "--cache-ram",
+      "0",
+      "--reasoning-format",
+      "none",
+      "--no-webui"
+    ],
+    "port": 43041,
+    "startup_sec": 2.68
+  }
+}

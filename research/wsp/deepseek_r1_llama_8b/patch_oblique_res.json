@@ -1,0 +1,71 @@
+{
+  "base_path": "/content/wsp_work/DeepSeek-R1-Distill-Llama-8B-BF16.gguf",
+  "base_sha256": "65eab3030181fd78fede519863f07110e214d42aba1e7e8729f27e1b6dc394bb",
+  "output_path": "/content/wsp_work/artifacts/deepseek_r1_llama_8b/tmp/study_oblique_res_fp.gguf",
+  "output_sha256": "skipped",
+  "output_bytes": 16068893376,
+  "total_model_params": 8030261312,
+  "total_changed_params": 129671214,
+  "changed_param_fraction": 0.016147819972710746,
+  "touched_tensors": 3,
+  "untouched_tensors_verified": false,
+  "tensors": [
+    {
+      "name": "blk.23.ffn_down.weight",
+      "shape": [
+        4096,
+        14336
+      ],
+      "gguf_type": "BF16",
+      "changed_values": 42915159,
+      "total_values": 58720256,
+      "orig_fro_norm": 92.73850982112462,
+      "delta_fro_norm": 1.9209676402314588,
+      "rel_fro_change": 0.02071380749956678,
+      "max_abs_delta": 0.073211669921875,
+      "base_sha256": "b78aab950af6085c03fe445f4aede88c7f3759b61d87b5182f595e446c5ebe1c",
+      "edited_sha256": "1bd5d875cfdc8750b5286c803f0584c8d2e150a4c8c95f2e78de3ddd0fbc88cf"
+    },
+    {
+      "name": "blk.25.ffn_down.weight",
+      "shape": [
+        4096,
+        14336
+      ],
+      "gguf_type": "BF16",
+      "changed_values": 43689179,
+      "total_values": 58720256,
+      "orig_fro_norm": 93.57170971271798,
+      "delta_fro_norm": 2.0771561271487697,
+      "rel_fro_change": 0.022198548402353805,
+      "max_abs_delta": 0.053375244140625,
+      "base_sha256": "11b940d400985770ad3d38caa1a5b3e9bf871200cac0ac0c677c89aadc13b9dd",
+      "edited_sha256": "542ccf058984086265db2477d788eaa365e0e01f4d5b5b8d2321b86e0c78305c"
+    },
+    {
+      "name": "blk.27.ffn_down.weight",
+      "shape": [
+        4096,
+        14336
+      ],
+      "gguf_type": "BF16",
+      "changed_values": 43066876,
+      "total_values": 58720256,
+      "orig_fro_norm": 94.72177488742733,
+      "delta_fro_norm": 1.9826095436105604,
+      "rel_fro_change": 0.020930874088527212,
+      "max_abs_delta": 0.058434486389160156,
+      "base_sha256": "f3a43c1ec3cb430988fa0bda7d97b32c3e985a93a505074c4828ca28976d889c",
+      "edited_sha256": "cad56ac28e6869978cc572e0ae8b4dd25f3902c9594c17ebeb7a1df165fe1955"
+    }
+  ],
+  "elapsed_sec": 68.523,
+  "metadata": {
+    "arm": "oblique_res",
+    "layers": [
+      23,
+      25,
+      27
+    ]
+  }
+}

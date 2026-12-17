@@ -1,0 +1,78 @@
+{
+  "audit_layer": 25,
+  "tensor": "blk.25.ffn_down.weight",
+  "methods": {
+    "uncond_a0.6": {
+      "compile_diag": {
+        "method": "uncond_subspace",
+        "layers": [
+          25
+        ],
+        "alpha": 0.6,
+        "rank": 1
+      },
+      "quants": {
+        "Q4_K_M": {
+          "blk.25.ffn_down.weight": {
+            "qtype_quant": "Q4_K",
+            "edited_entries": 34457990,
+            "delta_fp_fro": 0.919852,
+            "delta_q_fro": 4.77857,
+            "cosine_sim_full": 0.19169,
+            "projection_retention_full": 0.99581,
+            "signal_retention_edited_only": 0.99581,
+            "collateral_unedited_fro": 2.220017,
+            "collateral_unedited_changed_frac": 0.540367,
+            "collateral_to_signal_ratio": 2.41345,
+            "mixed_32blocks": 1795030,
+            "pure_edit_32blocks": 12330,
+            "mixed_block_scale_blowup": 1.0,
+            "mixed_256blocks": 228899,
+            "pure_edit_256blocks": 55,
+            "mixed_256block_scale_blowup": 0.9999
+          }
+        },
+        "Q4_0": {
+          "blk.25.ffn_down.weight": {
+            "qtype_quant": "Q4_0",
+            "edited_entries": 34457990,
+            "delta_fp_fro": 0.919852,
+            "delta_q_fro": 3.44467,
+            "cosine_sim_full": 0.26679,
+            "projection_retention_full": 0.99906,
+            "signal_retention_edited_only": 0.99906,
+            "collateral_unedited_fro": 0.854352,
+            "collateral_unedited_changed_frac": 0.118018,
+            "collateral_to_signal_ratio": 0.92879,
+            "mixed_32blocks": 1795030,
+            "pure_edit_32blocks": 12330,
+            "mixed_block_scale_blowup": 1.0,
+            "mixed_256blocks": 228899,
+            "pure_edit_256blocks": 55,
+            "mixed_256block_scale_blowup": 0.9999
+          }
+        },
+        "Q3_K_M": {
+          "blk.25.ffn_down.weight": {
+            "qtype_quant": "Q4_K",
+            "edited_entries": 34457990,
+            "delta_fp_fro": 0.919852,
+            "delta_q_fro": 4.77857,
+            "cosine_sim_full": 0.19169,
+            "projection_retention_full": 0.99581,
+            "signal_retention_edited_only": 0.99581,
+            "collateral_unedited_fro": 2.220017,
+            "collateral_unedited_changed_frac": 0.540367,
+            "collateral_to_signal_ratio": 2.41345,
+            "mixed_32blocks": 1795030,
+            "pure_edit_32blocks": 12330,
+            "mixed_block_scale_blowup": 1.0,
+            "mixed_256blocks": 228899,
+            "pure_edit_256blocks": 55,
+            "mixed_256block_scale_blowup": 0.9999
+          }
+        }
+      }
+    }
+  }
+}

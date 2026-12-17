@@ -1,0 +1,34 @@
+{
+  "model": "deepseek_r1_llama_8b",
+  "layers": [
+    23,
+    25,
+    27
+  ],
+  "baseline_dev_ppl": 13.6948,
+  "baseline_dev_clean_eos": 0.7666666666666667,
+  "oblique": {
+    "arm": "oblique_a0.15",
+    "alpha": 0.15,
+    "clean_eos_acc": 0.7666666666666667,
+    "std_acc": 0.7666666666666667,
+    "dppl": 0.3739,
+    "passes_ppl_gate": true
+  },
+  "bawsc32": {
+    "arm": "bawsc32_a0.25",
+    "alpha": 0.25,
+    "clean_eos_acc": 0.7666666666666667,
+    "std_acc": 0.7666666666666667,
+    "dppl": 0.0191,
+    "passes_ppl_gate": true
+  },
+  "bawsc256": {
+    "arm": "bawsc256_a0.25",
+    "alpha": 0.25,
+    "clean_eos_acc": 0.7333333333333333,
+    "std_acc": 0.7333333333333333,
+    "dppl": 0.0499,
+    "passes_ppl_gate": true
+  }
+}

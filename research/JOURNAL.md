@@ -1554,3 +1554,38 @@ Reference unedited `Q8_0` baseline: PPL `19.28`, STD `55/150 (36.7%)`, Clean-EOS
   - Combined across our two independent models exhibiting low-bit crossovers (`Qwen3.5-0.8B` `p=0.00336` and `DeepSeek-R1-1.5B` `p=0.06633`), Fisher's combined exact meta-analysis gives **$\chi^2_4 = 16.82$, `p = 0.00209`** (EOS) and **$\chi^2_4 = 14.73$, `p = 0.00530`** (STD)!
 
 **All 3-Model GPU Experiments Complete!** Proceeding immediately to polish all 8 publication 300-DPI figures, write & programmatically verify both complete papers in `papers/`, update `docs/RESEARCHER_BRIEFING.md` + `research/wsp/figures/wsp_simple_infographic.png`, and push final verified deliverables to `origin/main`.
+
+
+### 2026-12-17 — Model 4 Scale-Up (`DeepSeek-R1-Distill-Llama-8B`, 8.03B Meta Llama-3.1, Colab Day 1 Complete)
+
+**Scope & Authorization:** Executed on user's Google Colab Pro A100 compute units (`NVIDIA A100-SXM4-40GB` & `A100-SXM4-80GB`, static CUDA `llama.cpp` `sm_80`, ~97.4 CU spent, `102.64 CU` remaining). Imported **282 immutable evidence files (`34.18 MB` uncompressed; `9,334` raw responses, `0` errors)** into `research/wsp/deepseek_r1_llama_8b/` and `runs/wsp_{baselines,dev,study,ood}/deepseek_r1_llama_8b/`.
+
+**1. Parity, 32-Layer Mechanistic Anatomy & Baseline Quantization Cliff (Observations):**
+- Bit-exact HF safetensors ↔ converted BF16 GGUF parity verified across SwiGLU layers `0, 15, 31`: `max_abs_diff = 0.00e+00` (`base_gguf_sha256 = 65eab3030181fd78fede519863f07110e214d42aba1e7e8729f27e1b6dc394bb`).
+- 32-layer tracing on 73 strictly calibration trajectories (`n_path=13, n_healthy=18, n_resolve=18, n_preserve=24`, `47.7s` on A100 BF16):
+  - Late-MLP pathology surge replicates cleanly on Meta Llama-3.1: `MLPDiff = 0.07 (L00) → 0.94 (L15) → 1.09 (L23) → 1.52 (L27) → 5.93 (L30) → 17.42 (L31, LoopProj = 14.772)`.
+  - Virtual Constant-1 Bias Register $b^*$ holds even tighter than on Qwen 0.6B–1.5B: **`VB_std = 0.0107–0.0190`** across all 32 layers (`AUROC_X = 0.9995–1.0000`).
+  - Auto-frozen late pre-readout study layers (strictly excluding `L28–L31`): **`[23, 25, 27]`**.
+- 8B Quantization Cliff (`cal_math_50`, `temp=0.6`, 32-chunk `WikiText-2` PPL): `BF16` PPL `13.6805`; `Q8_0` PPL `13.6948`, acc `68.0%`, hit-limit `28.0%`; `Q4_K_M` PPL `14.1531`, acc `58.0%`; `Q4_0` PPL `14.4966`, acc `56.0%`, hit-limit `32.0%`; `Q3_K_M` PPL `15.1674`, acc **`52.0%` (`-16.0 pp`)**, hit-limit `42.0%`.
+
+**2. Anti-Leakage Dev Dose Selection (`dev_math_60[:30]`, `Q8_0`, `ΔPPL ≤ 0.5` Gate):**
+- `baseline`: Clean-EOS `76.7%`, PPL `13.695`.
+- `oblique`: `α=0.15` (`76.7%`, `ΔPPL=+0.374`, **selected**); `α=0.25` (`80.0%`, `ΔPPL=+0.676`, rejected by PPL gate); `α=0.45` (`73.3%`, `ΔPPL=+1.359`, rejected).
+- `bawsc32`: `α=0.25` (`76.7%`, `ΔPPL=+0.019`, **selected**); `α=0.50` (`60.0%`, `ΔPPL=+0.022`).
+- `bawsc256`: `α=0.25` (`73.3%`, `ΔPPL=+0.050`, **selected**).
+
+**3. Held-Out Results (`MATH-500-strat150`, `Copy-90`, `GSM8K-100`, `ARC-Challenge-100`, 32-Chunk `WikiText-2` PPL):**
+- **Paper 1 — 8B Greedy-Perturbation Illusion (`Q8_0`, `MATH-500-strat150`):**
+  - Greedy (`temp=0.0`, `N=150`): `baseline 42.00%`, `random_matched 46.67%` (`+4.67 pp`, `14.0%` flip rate, `14/7`, `p=0.189`), **`bawsc256_res 52.00%`** (`+10.00 pp`, `20/5`, `p=0.0041`; Clean-EOS `+9.33 pp`, `p=0.0066`).
+  - Official multi-seed stochastic (`temp=0.6`, Seeds `42, 17`, `N=300`): `baseline 46.00%` (`s42=50.0%`, `s17=42.0%`), `random_matched 49.00%` (`+3.00 pp`, `cl_p=0.209`), `oblique_res 48.67%` (`cl_p=0.229`, `ΔPPL=+0.374`), `bawsc32_res 48.33%` (`cl_p=0.422`, `ΔPPL=+0.019`), `bawsc256_res 49.67%` (`+3.67 pp`, `cl_p=0.146`, `ΔPPL=+0.050`). **63% of `bawsc256_res`'s `+10.0 pp` greedy headline disappeared under multi-seed stochastic sampling.**
+  - Pooled across all 4 `Q8_0` held-out benchmarks (`N=590`: MATH-300 + Copy-90 + GSM8K-100 + ARC-100): **`bawsc256_res` (`58.31%` vs `54.58%` baseline, `+3.73 pp`, `58/36`, exact McNemar `p=0.0298`)** is the sole significant arm (`random_matched p=0.165`, `oblique p=0.165`, `bawsc32 p=0.294`).
+- **Paper 2 — First Behavioral Proof of Corollary 1 (`k=256` = `1.79%` of `d_ff=14,336`) at 3-Bit `Q3_K_M`:**
+  - `MATH-500-strat150` (`N=150`, `Q3_K_M`): `ba_wsc_noop_256 37.33%`, `bawsc32_res 40.67%`, `baseline 42.67%` (`42.00%` Clean-EOS, `43.3%` hit-limit), `uncond_a0.8 44.00%`, `oblique_res 46.67%` (`46.00%` EOS, `ΔPPL=+0.372`), **`bawsc256_res 48.67%` (`48.67%` EOS, `36.0%` hit-limit, `ΔPPL=+0.086`)**.
+  - Exact paired McNemar at `Q3_K_M` (`MATH-150`): **`bawsc256_res` vs `bawsc32_res` `+8.00 pp` (`20/8`, `p=0.0357`, hit-limit `-8.67 pp, p=0.0072`)**; **`bawsc256_res` vs `ba_wsc_noop_256` `+11.33 pp` (`27/10`, `p=0.0076`, hit-limit `-8.67 pp, p=0.0044`)**; `bawsc256_res` vs `baseline` Clean-EOS `+6.67 pp` (`17/7`, `p=0.0639`, hit-limit `-7.33 pp, p=0.0034`).
+  - OOD at `Q3_K_M`: `GSM8K-100` (`baseline 72%`, `oblique 64%`, `bawsc32 64%`, **`bawsc256 72%`**, `+8 pp` over both `oblique` & `bawsc32`); `ARC-100` (`baseline 84%`, `oblique 86%`, `bawsc32 87%`, **`bawsc256 89%`**); `Copy-90` (`baseline 32.2%`, **`bawsc256 38.9%`**).
+  - Pooled across all 4 `Q3_K_M` held-out benchmarks (`N=440`): **`bawsc256_res` (`61.14%`) beats `bawsc32_res` (`55.45%`, `+5.68 pp`, `44/19`, `p=0.0022`), `baseline` (`56.59%`, `+4.55 pp`, `41/21`, `p=0.0151`), and `oblique_res` (`56.59%`, `+4.55 pp`, `46/26`, `p=0.0245`)** while keeping `WikiText-2` `ΔPPL` `4.3×` lower than `oblique`.
+
+**4. Honest Nulls, Confounds & Pending Cleanup:**
+- Because the dev PPL gate forced `oblique_res` to `α=0.15` (`~2.1%` rel. Fro), `oblique` vs `bawsc` Precision × Method interactions on `MATH-150` alone were non-significant (`p=0.23–0.77`).
+- At `Q4_0`, no edited arm beat baseline (`47.3%` vs `44.0%–46.7%`, all `p > 0.26`), and uniform `Q4_0` reduced `Copy-90` across every arm (`30% → 15.6%`).
+- `theorem1` tensor audit was interrupted after row 1 (`uncond_a0.6`: `Q4_0 cos=0.2668 col=0.9288`, `Q4_K_M/Q3_K_M cos=0.1917 col=2.4135`, `228,899/229,376` mixed super-blocks) to avoid burning A100 GPU credits on pure CPU quantization; remaining 6 rows will be run on a single-tensor mini-GGUF on free CPU (`0 CU`).
