@@ -26,13 +26,15 @@ from src.wsp.gguf_patch import read_gguf_tensor_f32
 
 def dequantize_gguf_tensor(tensor) -> np.ndarray:
     """Dequantize ANY GGUF tensor (BF16, F16, F32, Q8_0, Q4_0, Q4_K, Q3_K, Q2_K, Q6_K, etc.) to float32."""
-    shape = tuple(int(x) for x in reversed(tensor.shape))
+    raw_shape = tuple(int(x) for x in reversed(tensor.shape))
+    # Drop singleton dimensions added by newer llama-quantize metadata (e.g. (1, 4096, 14336) -> (4096, 14336))
+    shape = tuple(d for d in raw_shape if d > 1) or (1,)
     ttype = tensor.tensor_type
     if ttype in (GGMLQuantizationType.BF16, GGMLQuantizationType.F16, GGMLQuantizationType.F32):
-        return read_gguf_tensor_f32(tensor)
+        return read_gguf_tensor_f32(tensor).reshape(shape)
     raw = tensor.data
-    # Reshape 1D raw bytes to (n_rows, bytes_per_row) so gguf chunks 16 rows at a time (<200 MB RAM!)
-    if raw.ndim == 1 and len(shape) == 2 and shape[0] > 0 and raw.size % shape[0] == 0:
+    # Reshape raw bytes to (n_rows, bytes_per_row) so gguf chunks 16 rows at a time (<200 MB RAM!)
+    if len(shape) == 2 and shape[0] > 0 and raw.size % shape[0] == 0:
         raw = raw.reshape(shape[0], -1)
     deq = quants.dequantize(raw, ttype)
     return np.asarray(deq, dtype=np.float32).reshape(shape)
@@ -64,9 +66,9 @@ def audit_quant_pair(
     per_tensor = {}
     for name in tensor_names:
         W_bfp = dequantize_gguf_tensor(r_bfp[name]).astype(np.float64)
-        W_efp = dequantize_gguf_tensor(r_efp[name]).astype(np.float64)
-        W_bq = dequantize_gguf_tensor(r_bq[name]).astype(np.float64)
-        W_eq = dequantize_gguf_tensor(r_eq[name]).astype(np.float64)
+        W_efp = dequantize_gguf_tensor(r_efp[name]).astype(np.float64).reshape(W_bfp.shape)
+        W_bq = dequantize_gguf_tensor(r_bq[name]).astype(np.float64).reshape(W_bfp.shape)
+        W_eq = dequantize_gguf_tensor(r_eq[name]).astype(np.float64).reshape(W_bfp.shape)
 
         if perm_by_tensor and name in perm_by_tensor:
             perm = perm_by_tensor[name]
