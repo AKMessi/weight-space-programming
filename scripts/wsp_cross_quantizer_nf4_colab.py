@@ -380,7 +380,8 @@ def measure_pytorch_wikitext_ppl(
 ) -> dict[str, Any]:
     """Exact 32-chunk WikiText-2 perplexity in PyTorch CUDA (matches llama-perplexity protocol)."""
     t0 = time.time()
-    txt = text_path.read_text(encoding="utf-8")
+    # Read only enough characters for chunks*ctx_size tokens (~120k chars > 20k tokens) to avoid 288k-token warning
+    txt = text_path.read_text(encoding="utf-8")[: max(120_000, chunks * ctx_size * 8)]
     ids = tokenizer(txt, return_tensors="pt", add_special_tokens=False)["input_ids"][0]
     n_avail = ids.numel() // ctx_size
     n_chunks = min(chunks, n_avail)
@@ -533,6 +534,8 @@ def run_pytorch_benchmark(
         c_done = len(done_by_id)
         c_ok = sum(1 for r in done_by_id.values() if r["grade"].get("correct"))
         c_lim = sum(1 for r in done_by_id.values() if r["grade"].get("hit_limit"))
+        del enc, out_ids
+        torch.cuda.empty_cache()
         print(
             f"  [{tag}] {c_done}/{len(items)} | acc={c_ok}/{c_done} ({100*c_ok/c_done:.1f}%) | "
             f"limit={c_lim} | {time.time()-t_start:.1f}s",
@@ -617,25 +620,35 @@ def main() -> None:
         beh_json = rep_dir / "bnb_nf4_behavioral_results.json"
         beh_res = json.loads(beh_json.read_text(encoding="utf-8")) if beh_json.exists() else {"model": MODEL_NAME, "quantizer": "bitsandbytes_nf4_g64", "layers": STUDY_LAYERS, "arms": {}}
 
-        # Precompile edited tensors from BF16 GGUF (identical to HF SwiGLU weights!)
-        reader = GGUFReader(str(base_gguf), mode="r")
-        gmap = {t.name: t for t in reader.tensors}
-        orig_bf16_backup: dict[str, torch.Tensor] = {}
-        for l_idx in STUDY_LAYERS:
-            for suf in ("ffn_gate.weight", "ffn_up.weight", "ffn_down.weight"):
-                k = f"blk.{l_idx}.{suf}"
-                orig_bf16_backup[k] = torch.from_numpy(read_gguf_tensor_f32(gmap[k])).to(torch.bfloat16)
-
-        arms_spec = [
-            ("baseline", {}, {"method": "baseline"}),
-            ("oblique_a0.25", *compile_oblique_nullspace(gmap, layer_stats, STUDY_LAYERS, alpha=0.25, action_mode="resolve")),
-            ("bawsc64_a0.25", *compile_dormant_if_then(gmap, layer_stats, STUDY_LAYERS, alpha=0.25, k_neurons=64, block_size=64, block_align=True, gauge_balance=True, action_mode="resolve")),
-            ("ba_wsc_noop_64", *compile_ba_wsc_noop(gmap, layer_stats, STUDY_LAYERS, k_neurons=64, block_size=64)),
+        # Build each NF4 arm lazily inside the loop to keep host CPU RAM tiny (< 3 GB instead of ~13 GB!)
+        arm_keys = ["baseline", "oblique_a0.25", "bawsc64_a0.25", "ba_wsc_noop_64"]
+        needed = [
+            ak for ak in arm_keys
+            if not (ak in beh_res["arms"] and "math150" in beh_res["arms"][ak] and "arc100" in beh_res["arms"][ak] and "ppl" in beh_res["arms"][ak])
         ]
-        del gmap, reader
-
-        needed = [arm for arm in arms_spec if not (arm[0] in beh_res["arms"] and "math150" in beh_res["arms"][arm[0]] and "arc100" in beh_res["arms"][arm[0]] and "ppl" in beh_res["arms"][arm[0]])]
         if needed:
+            reader = GGUFReader(str(base_gguf), mode="r")
+            gmap = {t.name: t for t in reader.tensors}
+            orig_bf16_backup: dict[str, torch.Tensor] = {}
+            for l_idx in STUDY_LAYERS:
+                for suf in ("ffn_gate.weight", "ffn_up.weight", "ffn_down.weight"):
+                    k = f"blk.{l_idx}.{suf}"
+                    orig_bf16_backup[k] = torch.from_numpy(read_gguf_tensor_f32(gmap[k])).to(torch.bfloat16)
+
+            def _build_arm_lazy(ak: str) -> tuple[dict[str, np.ndarray], dict[str, Any]]:
+                if ak == "baseline":
+                    return {}, {"method": "baseline"}
+                if ak == "oblique_a0.25":
+                    return compile_oblique_nullspace(gmap, layer_stats, STUDY_LAYERS, alpha=0.25, action_mode="resolve")
+                if ak == "bawsc64_a0.25":
+                    return compile_dormant_if_then(
+                        gmap, layer_stats, STUDY_LAYERS, alpha=0.25,
+                        k_neurons=64, block_size=64, block_align=True, gauge_balance=True, action_mode="resolve",
+                    )
+                if ak == "ba_wsc_noop_64":
+                    return compile_ba_wsc_noop(gmap, layer_stats, STUDY_LAYERS, k_neurons=64, block_size=64)
+                raise ValueError(ak)
+
             tok = AutoTokenizer.from_pretrained(str(hf_dir))
             qcfg = BitsAndBytesConfig(
                 load_in_4bit=True,
@@ -644,7 +657,9 @@ def main() -> None:
                 bnb_4bit_compute_dtype=torch.bfloat16,
             )
             print("  Loading DeepSeek-R1-Distill-Llama-8B in real BitsAndBytes NF4 (blocksize=64)...", flush=True)
-            model = AutoModelForCausalLM.from_pretrained(str(hf_dir), quantization_config=qcfg, device_map="auto")
+            model = AutoModelForCausalLM.from_pretrained(
+                str(hf_dir), quantization_config=qcfg, device_map="auto", low_cpu_mem_usage=True,
+            )
             model.eval()
 
             # Verify NF4 quant_state on target layer
@@ -652,12 +667,15 @@ def main() -> None:
             print(f"  [verified] bnb layer {AUDIT_LAYER} down_proj: quant_type={qs.quant_type}, blocksize={qs.blocksize}", flush=True)
             assert qs.quant_type == "nf4" and qs.blocksize == 64
 
-            for arm_key, tens, diag in needed:
+            for arm_key in needed:
                 if a.deadline_epoch > 0 and time.time() > a.deadline_epoch:
                     print(f"  [BUDGET GUARD] Reached deadline before NF4 arm '{arm_key}'; stopping cleanly.", flush=True)
                     break
                 print(f"\n  --- NF4 Behavioral Arm: {arm_key} ---", flush=True)
+                tens, diag = _build_arm_lazy(arm_key)
                 _swap_bnb_nf4_weights(model, tens, orig_bf16_backup)
+                del tens
+                gc.collect()
                 arm_rec = beh_res["arms"].setdefault(arm_key, {"compile_diag": diag})
                 if "ppl" not in arm_rec:
                     arm_rec["ppl"] = measure_pytorch_wikitext_ppl(model, tok, wt_path, chunks=32, ctx_size=512)
@@ -695,7 +713,7 @@ def main() -> None:
                     )
                     beh_json.write_text(json.dumps(beh_res, indent=2) + "\n", encoding="utf-8")
 
-            del model
+            del model, gmap, reader
             gc.collect()
             torch.cuda.empty_cache()
 
