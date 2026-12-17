@@ -35,9 +35,15 @@ import os
 import pickle
 import shutil
 import subprocess
+import sys
 import time
 from pathlib import Path
 from typing import Any
+
+# Prefer llama.cpp's newest bundled gguf-py on Colab so Q4_K/Q3_K/Q6_K dequant always matches llama-quantize!
+_LLAMA_GGUF_PY = Path("/content/llama.cpp/gguf-py")
+if _LLAMA_GGUF_PY.is_dir() and str(_LLAMA_GGUF_PY) not in sys.path:
+    sys.path.insert(0, str(_LLAMA_GGUF_PY))
 
 import numpy as np
 import torch
@@ -374,11 +380,17 @@ def select_study_layers(profile: list[dict[str, Any]], override: str = "auto") -
     return sorted(chosen)
 
 
+def _cleanup_tmp_dir(art_tmp: Path) -> None:
+    """Remove any leftover transient GGUFs from interrupted runs."""
+    for p in art_tmp.glob("*.gguf*"):
+        _safe_unlink(p)
+
+
 def _get_or_quantize_base(base_gguf: Path, art_base: Path, qt: str) -> tuple[Path, dict[str, Any]]:
     qp = art_base / f"{MODEL_NAME}-{qt}.gguf"
     if qp.exists() and qp.stat().st_size > 1_000_000_000:
-        return qp, {"dst_path": str(qp), "dst_bytes": qp.stat().st_size, "dst_sha256": file_sha256(qp), "qtype": qt, "reused": True}
-    qm = quantize_gguf(base_gguf, qp, qt)
+        return qp, {"dst_path": str(qp), "dst_bytes": qp.stat().st_size, "qtype": qt, "reused": True}
+    qm = quantize_gguf(base_gguf, qp, qt, compute_sha=False)
     return qp, qm
 
 
@@ -524,6 +536,26 @@ def main() -> None:
         flush=True,
     )
     wt_path = ensure_wikitext2_raw()
+
+    # Cache read-only base BF16 GGUF SHA256 once so we never re-hash 15 GB across 25+ patches!
+    base_sha_file = rep_dir / "base_gguf_sha256.txt"
+    if base_sha_file.exists() and len(base_sha_file.read_text(encoding="utf-8").strip()) == 64:
+        base_gguf_sha = base_sha_file.read_text(encoding="utf-8").strip()
+    else:
+        base_gguf_sha = file_sha256(base_gguf)
+        base_sha_file.write_text(base_gguf_sha + "\n", encoding="utf-8")
+
+    def fast_patch(out_fp: Path, tens: dict[str, np.ndarray], **kw: Any) -> dict[str, Any]:
+        return patch_gguf_tensors(
+            base_gguf, out_fp, tens,
+            cached_base_sha=base_gguf_sha,
+            verify_untouched=False,
+            compute_file_sha=False,
+            **kw,
+        )
+
+    def fast_quant(src_fp: Path, dst_q: Path, qt: str) -> dict[str, Any]:
+        return quantize_gguf(src_fp, dst_q, qt, compute_sha=False)
 
     def par_for(qt: str) -> int:
         return par_q8 if qt == "Q8_0" else par_q4
@@ -780,75 +812,90 @@ def main() -> None:
     if a.stage in ("theorem1", "all"):
         print("\n================ [DeepSeek-R1-Llama-8B] THEOREM 1 & COROLLARY 1 AUDIT ================", flush=True)
         audit_path = rep_dir / "theorem1_corollary1_quant_audit.json"
-        if audit_path.exists():
-            print(f"  [resume] Using existing {audit_path}", flush=True)
+        _cleanup_tmp_dir(art_tmp)
+        layer_stats, _, _ = _load_or_build_stats(stats_pkl, profile_json, hf_dir, base_out)
+        study_layers = get_frozen_layers()
+        audit_layer = study_layers[len(study_layers) // 2]
+        tname = f"blk.{audit_layer}.ffn_down.weight"
+        audit_all: dict[str, Any] = (
+            json.loads(audit_path.read_text(encoding="utf-8"))
+            if audit_path.exists()
+            else {"audit_layer": audit_layer, "tensor": tname, "methods": {}}
+        )
+        all_method_names = [
+            "uncond_a0.6", "sparse64_a1.0", "oblique_a0.35",
+            "dormant32_scattered", "ba_wsc_32_aligned",
+            "dormant256_scattered", "ba_wsc_256_aligned",
+        ]
+        if all(m in audit_all["methods"] for m in all_method_names):
+            print(f"  [resume] Using completed {audit_path}", flush=True)
         else:
-            layer_stats, _, _ = _load_or_build_stats(stats_pkl, profile_json, hf_dir, base_out)
-            study_layers = get_frozen_layers()
-            audit_layer = study_layers[len(study_layers) // 2]
-            tname = f"blk.{audit_layer}.ffn_down.weight"
             print(f"  Auditing {tname} across Q4_K_M, Q4_0, Q3_K_M (k=32 Theorem 1 & k=256 Corollary 1)...", flush=True)
-
             reader = GGUFReader(str(base_gguf), mode="r")
             gmap = {t.name: t for t in reader.tensors}
-
-            # Ensure base quantized GGUFs exist
             base_qs = {qt: _get_or_quantize_base(base_gguf, art_base, qt)[0] for qt in ("Q4_K_M", "Q4_0", "Q3_K_M")}
 
-            # Build exact permuted-base controls (noop_32 and noop_256)
-            noop_paths: dict[int, dict[str, Path]] = {}
-            for k_sz in (32, 256):
-                t_noop, _ = compile_ba_wsc_noop(gmap, layer_stats, [audit_layer], k_neurons=k_sz, block_size=k_sz)
-                noop_fp = art_tmp / f"t1_noop{k_sz}_fp.gguf"
-                patch_gguf_tensors(base_gguf, noop_fp, t_noop)
-                noop_paths[k_sz] = {"FP": noop_fp}
-                for qt in ("Q4_K_M", "Q4_0", "Q3_K_M"):
-                    nq = art_tmp / f"t1_noop{k_sz}_{qt}.gguf"
-                    quantize_gguf(noop_fp, nq, qt)
-                    noop_paths[k_sz][qt] = nq
-
             candidates = [
-                ("uncond_a0.6", compile_uncond_subspace(gmap, layer_stats, [audit_layer], alpha=0.6), None),
-                ("sparse64_a1.0", compile_sparse_cols(gmap, layer_stats, [audit_layer], alpha=1.0, top_k=64), None),
-                ("oblique_a0.35", compile_oblique_nullspace(gmap, layer_stats, [audit_layer], alpha=0.35, action_mode="resolve"), None),
-                ("dormant32_scattered", compile_dormant_if_then(gmap, layer_stats, [audit_layer], alpha=0.40, k_neurons=32, block_size=32, block_align=False, gauge_balance=True, action_mode="resolve"), None),
-                ("ba_wsc_32_aligned", compile_dormant_if_then(gmap, layer_stats, [audit_layer], alpha=0.40, k_neurons=32, block_size=32, block_align=True, gauge_balance=True, action_mode="resolve"), 32),
-                ("dormant256_scattered", compile_dormant_if_then(gmap, layer_stats, [audit_layer], alpha=0.40, k_neurons=256, block_size=256, block_align=False, gauge_balance=True, action_mode="resolve"), None),
-                ("ba_wsc_256_aligned", compile_dormant_if_then(gmap, layer_stats, [audit_layer], alpha=0.40, k_neurons=256, block_size=256, block_align=True, gauge_balance=True, action_mode="resolve"), 256),
+                ("uncond_a0.6", lambda: compile_uncond_subspace(gmap, layer_stats, [audit_layer], alpha=0.6), None),
+                ("sparse64_a1.0", lambda: compile_sparse_cols(gmap, layer_stats, [audit_layer], alpha=1.0, top_k=64), None),
+                ("oblique_a0.35", lambda: compile_oblique_nullspace(gmap, layer_stats, [audit_layer], alpha=0.35, action_mode="resolve"), None),
+                ("dormant32_scattered", lambda: compile_dormant_if_then(gmap, layer_stats, [audit_layer], alpha=0.40, k_neurons=32, block_size=32, block_align=False, gauge_balance=True, action_mode="resolve"), None),
+                ("ba_wsc_32_aligned", lambda: compile_dormant_if_then(gmap, layer_stats, [audit_layer], alpha=0.40, k_neurons=32, block_size=32, block_align=True, gauge_balance=True, action_mode="resolve"), 32),
+                ("dormant256_scattered", lambda: compile_dormant_if_then(gmap, layer_stats, [audit_layer], alpha=0.40, k_neurons=256, block_size=256, block_align=False, gauge_balance=True, action_mode="resolve"), None),
+                ("ba_wsc_256_aligned", lambda: compile_dormant_if_then(gmap, layer_stats, [audit_layer], alpha=0.40, k_neurons=256, block_size=256, block_align=True, gauge_balance=True, action_mode="resolve"), 256),
             ]
 
-            audit_all: dict[str, Any] = {"audit_layer": audit_layer, "tensor": tname, "methods": {}}
-            for cname, (tens, diag), noop_k in candidates:
+            for cname, build_fn, noop_k in candidates:
+                if cname in audit_all["methods"]:
+                    print(f"  [resume] Theorem 1 method '{cname}' already audited.", flush=True)
+                    continue
+                tens, diag = build_fn()
                 fp_p = art_tmp / f"t1_{cname}_fp.gguf"
-                patch_gguf_tensors(base_gguf, fp_p, tens)
-                ref_fp = noop_paths[noop_k]["FP"] if noop_k is not None else base_gguf
-                per_q = {}
-                for qt in ("Q4_K_M", "Q4_0", "Q3_K_M"):
-                    qp = art_tmp / f"t1_{cname}_{qt}.gguf"
-                    quantize_gguf(fp_p, qp, qt)
-                    ref_q = noop_paths[noop_k][qt] if noop_k is not None else base_qs[qt]
-                    res_q = audit_quant_pair(ref_fp, fp_p, ref_q, qp, [tname])
-                    per_q[qt] = res_q
-                    _safe_unlink(qp)
-                _safe_unlink(fp_p)
-                audit_all["methods"][cname] = {"compile_diag": diag, "quants": per_q}
-                q4k = per_q["Q4_K_M"][tname]
-                q40 = per_q["Q4_0"][tname]
-                q3k = per_q["Q3_K_M"][tname]
-                print(
-                    f"  {cname:22s} | Q4_0 cos={q40['cosine_sim_full']:.4f} col={q40['collateral_to_signal_ratio']:.4f} "
-                    f"| Q4_K_M cos={q4k['cosine_sim_full']:.4f} col={q4k['collateral_to_signal_ratio']:.4f} "
-                    f"| Q3_K_M cos={q3k['cosine_sim_full']:.4f} col={q3k['collateral_to_signal_ratio']:.4f} "
-                    f"| mix32={q3k['mixed_32blocks']} mix256={q3k['mixed_256blocks']}",
-                    flush=True,
-                )
+                noop_files: dict[str, Path] = {}
+                try:
+                    fast_patch(fp_p, tens)
+                    if noop_k is not None:
+                        t_noop, _ = compile_ba_wsc_noop(gmap, layer_stats, [audit_layer], k_neurons=noop_k, block_size=noop_k)
+                        noop_fp = art_tmp / f"t1_noop{noop_k}_fp.gguf"
+                        fast_patch(noop_fp, t_noop)
+                        noop_files["FP"] = noop_fp
+                        ref_fp = noop_fp
+                    else:
+                        ref_fp = base_gguf
 
-            # Cleanup noop temp files
-            for k_sz in (32, 256):
-                for pth in noop_paths[k_sz].values():
-                    _safe_unlink(pth)
+                    per_q = {}
+                    for qt in ("Q4_K_M", "Q4_0", "Q3_K_M"):
+                        qp = art_tmp / f"t1_{cname}_{qt}.gguf"
+                        ref_q_tmp = None
+                        try:
+                            fast_quant(fp_p, qp, qt)
+                            if noop_k is not None:
+                                ref_q_tmp = art_tmp / f"t1_noop{noop_k}_{qt}.gguf"
+                                fast_quant(noop_files["FP"], ref_q_tmp, qt)
+                                ref_q = ref_q_tmp
+                            else:
+                                ref_q = base_qs[qt]
+                            per_q[qt] = audit_quant_pair(ref_fp, fp_p, ref_q, qp, [tname])
+                        finally:
+                            _safe_unlink(qp)
+                            _safe_unlink(ref_q_tmp)
+                    audit_all["methods"][cname] = {"compile_diag": diag, "quants": per_q}
+                    audit_path.write_text(json.dumps(audit_all, indent=2) + "\n", encoding="utf-8")
+                    q4k = per_q["Q4_K_M"][tname]
+                    q40 = per_q["Q4_0"][tname]
+                    q3k = per_q["Q3_K_M"][tname]
+                    print(
+                        f"  {cname:22s} | Q4_0 cos={q40['cosine_sim_full']:.4f} col={q40['collateral_to_signal_ratio']:.4f} "
+                        f"| Q4_K_M cos={q4k['cosine_sim_full']:.4f} col={q4k['collateral_to_signal_ratio']:.4f} "
+                        f"| Q3_K_M cos={q3k['cosine_sim_full']:.4f} col={q3k['collateral_to_signal_ratio']:.4f} "
+                        f"| mix32={q3k['mixed_32blocks']} mix256={q3k['mixed_256blocks']}",
+                        flush=True,
+                    )
+                finally:
+                    _safe_unlink(fp_p)
+                    for pth in noop_files.values():
+                        _safe_unlink(pth)
             del gmap, reader
-            audit_path.write_text(json.dumps(audit_all, indent=2) + "\n", encoding="utf-8")
 
     # =========================================================================
     # STAGE 4: STRICT ANTI-LEAKAGE DEV DOSE SELECTION (dev_math_60[:30], Q8_0)
@@ -892,8 +939,8 @@ def main() -> None:
                 else:
                     fp_tmp = art_tmp / f"dev_{key}_fp.gguf"
                     q8_tmp = art_tmp / f"dev_{key}_Q8_0.gguf"
-                    patch_gguf_tensors(base_gguf, fp_tmp, tens)
-                    quantize_gguf(fp_tmp, q8_tmp, "Q8_0")
+                    fast_patch(fp_tmp, tens)
+                    fast_quant(fp_tmp, q8_tmp, "Q8_0")
                     _safe_unlink(fp_tmp)
                     fp_tmp = None
                     q8_use = q8_tmp
@@ -1031,8 +1078,8 @@ def main() -> None:
             try:
                 if tens is not None:
                     fp_tmp = art_tmp / f"study_{arm_key}_fp.gguf"
-                    patch_report = patch_gguf_tensors(
-                        base_gguf, fp_tmp, tens,
+                    patch_report = fast_patch(
+                        fp_tmp, tens,
                         manifest_path=rep_dir / f"patch_{arm_key}.json",
                         metadata_extra={"arm": arm_key, "layers": study_layers},
                     )
@@ -1058,7 +1105,7 @@ def main() -> None:
                             q_use, _ = _get_or_quantize_base(base_gguf, art_base, qt)
                         else:
                             q_tmp = art_tmp / f"study_{arm_key}_{qt}.gguf"
-                            quantize_gguf(fp_tmp, q_tmp, qt)
+                            fast_quant(fp_tmp, q_tmp, qt)
                             q_use = q_tmp
 
                         par = par_for(qt)
@@ -1161,7 +1208,7 @@ def main() -> None:
             try:
                 if tens is not None:
                     fp_tmp = art_tmp / f"ood_{arm_key}_fp.gguf"
-                    patch_gguf_tensors(base_gguf, fp_tmp, tens)
+                    fast_patch(fp_tmp, tens)
                 for qt in arm_qlist:
                     q_rec = arm_rec.setdefault(qt, {})
                     if "gsm8k_100" in q_rec and "arc_100" in q_rec:
@@ -1172,7 +1219,7 @@ def main() -> None:
                             q_use, _ = _get_or_quantize_base(base_gguf, art_base, qt)
                         else:
                             q_tmp = art_tmp / f"ood_{arm_key}_{qt}.gguf"
-                            quantize_gguf(fp_tmp, q_tmp, qt)
+                            fast_quant(fp_tmp, q_tmp, qt)
                             q_use = q_tmp
                         par = par_for(qt)
                         if "gsm8k_100" not in q_rec:

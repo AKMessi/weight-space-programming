@@ -92,6 +92,10 @@ def patch_gguf_tensors(
     edited_tensors_f32: dict[str, np.ndarray],
     manifest_path: Path | str | None = None,
     metadata_extra: dict[str, Any] | None = None,
+    *,
+    verify_untouched: bool = True,
+    compute_file_sha: bool = True,
+    cached_base_sha: str | None = None,
 ) -> dict[str, Any]:
     """Copy base_gguf to out_gguf, overwrite only edited_tensors_f32 in-place, and verify integrity.
 
@@ -107,7 +111,7 @@ def patch_gguf_tensors(
         partial.unlink()
 
     t0 = time.time()
-    base_sha = file_sha256(base_path)
+    base_sha = cached_base_sha if cached_base_sha is not None else (file_sha256(base_path) if compute_file_sha else "skipped")
     shutil.copyfile(base_path, partial)
 
     base_reader = GGUFReader(str(base_path), mode="r")
@@ -149,12 +153,13 @@ def patch_gguf_tensors(
 
     edit_reader.data.flush()
 
-    # Verify untouched tensors did not change a single bit
+    # Verify untouched tensors did not change a single bit (skippable for transient large BF16 scratch copies)
     touched = set(edited_tensors_f32.keys())
-    for name, orig_t in base_map.items():
-        if name not in touched:
-            if array_sha256(orig_t.data) != array_sha256(edit_map[name].data):
-                raise RuntimeError(f"Untouched tensor mutated unexpectedly: {name}")
+    if verify_untouched:
+        for name, orig_t in base_map.items():
+            if name not in touched:
+                if array_sha256(orig_t.data) != array_sha256(edit_map[name].data):
+                    raise RuntimeError(f"Untouched tensor mutated unexpectedly: {name}")
 
     # Release memmaps before rename on Windows
     del edit_map, base_map, edit_reader, base_reader
@@ -162,8 +167,8 @@ def patch_gguf_tensors(
         out_path.unlink()
     partial.replace(out_path)
 
-    out_sha = file_sha256(out_path)
-    if file_sha256(base_path) != base_sha:
+    out_sha = file_sha256(out_path) if compute_file_sha else "skipped"
+    if compute_file_sha and cached_base_sha is None and file_sha256(base_path) != base_sha:
         raise RuntimeError("Base GGUF checksum changed during patch!")
 
     report = {
@@ -176,7 +181,7 @@ def patch_gguf_tensors(
         "total_changed_params": total_changed_params,
         "changed_param_fraction": total_changed_params / total_params if total_params else 0.0,
         "touched_tensors": len(touched),
-        "untouched_tensors_verified": True,
+        "untouched_tensors_verified": verify_untouched,
         "tensors": tensor_stats,
         "elapsed_sec": round(time.time() - t0, 3),
         "metadata": metadata_extra or {},
@@ -224,6 +229,8 @@ def quantize_gguf(
     dst_gguf: Path | str,
     qtype: str,
     extra_args: list[str] | None = None,
+    *,
+    compute_sha: bool = True,
 ) -> dict[str, Any]:
     """Run official llama-quantize to produce a quantized GGUF with full provenance."""
     src = Path(src_gguf).resolve()
@@ -239,9 +246,9 @@ def quantize_gguf(
         raise RuntimeError(f"llama-quantize failed ({proc.returncode}): {proc.stderr[-1000:]}")
     return {
         "src_path": str(src),
-        "src_sha256": file_sha256(src),
+        "src_sha256": file_sha256(src) if compute_sha else "skipped",
         "dst_path": str(dst),
-        "dst_sha256": file_sha256(dst),
+        "dst_sha256": file_sha256(dst) if compute_sha else "skipped",
         "dst_bytes": dst.stat().st_size,
         "qtype": qtype,
         "extra_args": extra_args or [],

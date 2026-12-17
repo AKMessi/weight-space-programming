@@ -31,6 +31,9 @@ def dequantize_gguf_tensor(tensor) -> np.ndarray:
     if ttype in (GGMLQuantizationType.BF16, GGMLQuantizationType.F16, GGMLQuantizationType.F32):
         return read_gguf_tensor_f32(tensor)
     raw = tensor.data
+    # Reshape 1D raw bytes to (n_rows, bytes_per_row) so gguf chunks 16 rows at a time (<200 MB RAM!)
+    if raw.ndim == 1 and len(shape) == 2 and shape[0] > 0 and raw.size % shape[0] == 0:
+        raw = raw.reshape(shape[0], -1)
     deq = quants.dequantize(raw, ttype)
     return np.asarray(deq, dtype=np.float32).reshape(shape)
 
@@ -49,10 +52,14 @@ def audit_quant_pair(
     unpermuted basis (by applying the same permutation to `base_fp` and `base_q` OR comparing
     against the permuted-base quantized control `ba_wsc_noop_q` so pure edit survival is isolated!).
     """
-    r_bfp = {t.name: t for t in GGUFReader(str(base_fp_path)).tensors}
-    r_efp = {t.name: t for t in GGUFReader(str(edited_fp_path)).tensors}
-    r_bq = {t.name: t for t in GGUFReader(str(base_q_path)).tensors}
-    r_eq = {t.name: t for t in GGUFReader(str(edited_q_path)).tensors}
+    rdr_bfp = GGUFReader(str(base_fp_path))
+    rdr_efp = GGUFReader(str(edited_fp_path))
+    rdr_bq = GGUFReader(str(base_q_path))
+    rdr_eq = GGUFReader(str(edited_q_path))
+    r_bfp = {t.name: t for t in rdr_bfp.tensors}
+    r_efp = {t.name: t for t in rdr_efp.tensors}
+    r_bq = {t.name: t for t in rdr_bq.tensors}
+    r_eq = {t.name: t for t in rdr_eq.tensors}
 
     per_tensor = {}
     for name in tensor_names:
