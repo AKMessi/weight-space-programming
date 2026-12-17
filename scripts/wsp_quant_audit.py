@@ -115,6 +115,24 @@ def audit_quant_pair(
             mixed_block_count = 0
             pure_edit_block_count = 0
 
+        # Super-block-level (S=256 along last axis, for K-quant Q4_K_M / Q3_K_M Corollary 1!)
+        if n_cols % 256 == 0:
+            sb_bfp = np.max(np.abs(W_bfp.reshape(n_rows, n_cols // 256, 256)), axis=-1)
+            sb_efp = np.max(np.abs(W_efp.reshape(n_rows, n_cols // 256, 256)), axis=-1)
+            sb_touched = np.any(edited_mask.reshape(n_rows, n_cols // 256, 256), axis=-1)
+            sb_pure_edit = np.all(edited_mask.reshape(n_rows, n_cols // 256, 256), axis=-1)
+            sb_mixed = sb_touched & (~sb_pure_edit)
+            mixed_256_scale_ratio = (
+                float(np.mean(sb_efp[sb_mixed] / (sb_bfp[sb_mixed] + 1e-8)))
+                if sb_mixed.any() else 1.0
+            )
+            mixed_256_count = int(sb_mixed.sum())
+            pure_edit_256_count = int(sb_pure_edit.sum())
+        else:
+            mixed_256_scale_ratio = 1.0
+            mixed_256_count = 0
+            pure_edit_256_count = 0
+
         per_tensor[name] = {
             "qtype_quant": r_eq[name].tensor_type.name,
             "edited_entries": int(edited_mask.sum()),
@@ -129,6 +147,9 @@ def audit_quant_pair(
             "mixed_32blocks": mixed_block_count,
             "pure_edit_32blocks": pure_edit_block_count,
             "mixed_block_scale_blowup": round(mixed_scale_ratio, 4),
+            "mixed_256blocks": mixed_256_count,
+            "pure_edit_256blocks": pure_edit_256_count,
+            "mixed_256block_scale_blowup": round(mixed_256_scale_ratio, 4),
         }
     return per_tensor
 

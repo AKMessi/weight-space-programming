@@ -135,7 +135,10 @@ class LlamaServer:
             "--host", "127.0.0.1",
             "--port", str(self.port),
             "-ngl", str(self.ngl),
-            "-dev", self.device,
+        ]
+        if self.device and self.device.strip().lower() != "auto":
+            cmd += ["-dev", self.device]
+        cmd += [
             "-c", str(self.ctx_size),
             "-np", str(self.parallel),
             "--cache-ram", "0",
@@ -458,8 +461,9 @@ def measure_perplexity(
         "-c", str(ctx_size),
         "--chunks", str(chunks),
         "-ngl", str(ngl),
-        "-dev", device,
     ]
+    if device and device.strip().lower() != "auto":
+        cmd += ["-dev", device]
     t0 = time.time()
     proc = subprocess.run(cmd, capture_output=True, text=True)
     out = proc.stdout + "\n" + proc.stderr

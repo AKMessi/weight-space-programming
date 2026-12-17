@@ -123,19 +123,19 @@ def collect_layer_activations(
 
     def make_mlp_pre_hook(l_idx: int):
         def hook(mod, inp):
-            curr_cache.setdefault(l_idx, {})["x"] = inp[0].detach()[0].float()
+            curr_cache.setdefault(l_idx, {})["x"] = inp[0].detach()[0].float().cpu()
         return hook
 
     def make_down_hook(l_idx: int):
         def hook(mod, inp, out):
-            curr_cache.setdefault(l_idx, {})["z"] = inp[0].detach()[0].float()
-            curr_cache[l_idx]["y"] = out.detach()[0].float()
+            curr_cache.setdefault(l_idx, {})["z"] = inp[0].detach()[0].float().cpu()
+            curr_cache[l_idx]["y"] = out.detach()[0].float().cpu()
         return hook
 
     def make_layer_out_hook(l_idx: int):
         def hook(mod, inp, out):
             h = out[0] if isinstance(out, tuple) else out
-            curr_cache.setdefault(l_idx, {})["h"] = h.detach()[0].float()
+            curr_cache.setdefault(l_idx, {})["h"] = h.detach()[0].float().cpu()
         return hook
 
     for l_idx in selected:
@@ -143,6 +143,8 @@ def collect_layer_activations(
         handles.append(blk.mlp.register_forward_pre_hook(make_mlp_pre_hook(l_idx)))
         handles.append(blk.mlp.down_proj.register_forward_hook(make_down_hook(l_idx)))
         handles.append(blk.register_forward_hook(make_layer_out_hook(l_idx)))
+
+    model_dev = next(model.parameters()).device
 
     def run_seq(text: str, start_char: int = 0, end_char: int | None = None, window_tail: int | None = None):
         enc = tokenizer(
@@ -153,7 +155,7 @@ def collect_layer_activations(
             return_offsets_mapping=True,
         )
         offsets = enc.pop("offset_mapping")[0].tolist()
-        input_ids = enc["input_ids"]
+        input_ids = enc["input_ids"].to(model_dev)
         seq_len = input_ids.shape[1]
         if seq_len < 4:
             return None, None
