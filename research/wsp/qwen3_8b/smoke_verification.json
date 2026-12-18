@@ -1,0 +1,145 @@
+{
+  "status": "PASS",
+  "gpu": {
+    "name": "NVIDIA A100-SXM4-80GB",
+    "vram_gb": 79.25,
+    "par_q8": 20,
+    "par_q4": 24,
+    "ngl_bf16": 99
+  },
+  "parity": {
+    "verified": true,
+    "max_abs_diff_all": 0.0,
+    "checks": [
+      {
+        "layer": 0,
+        "tensor": "blk.0.ffn_gate.weight",
+        "shape": [
+          12288,
+          4096
+        ],
+        "max_abs_diff": 0.0
+      },
+      {
+        "layer": 0,
+        "tensor": "blk.0.ffn_up.weight",
+        "shape": [
+          12288,
+          4096
+        ],
+        "max_abs_diff": 0.0
+      },
+      {
+        "layer": 0,
+        "tensor": "blk.0.ffn_down.weight",
+        "shape": [
+          4096,
+          12288
+        ],
+        "max_abs_diff": 0.0
+      },
+      {
+        "layer": 17,
+        "tensor": "blk.17.ffn_gate.weight",
+        "shape": [
+          12288,
+          4096
+        ],
+        "max_abs_diff": 0.0
+      },
+      {
+        "layer": 17,
+        "tensor": "blk.17.ffn_up.weight",
+        "shape": [
+          12288,
+          4096
+        ],
+        "max_abs_diff": 0.0
+      },
+      {
+        "layer": 17,
+        "tensor": "blk.17.ffn_down.weight",
+        "shape": [
+          4096,
+          12288
+        ],
+        "max_abs_diff": 0.0
+      },
+      {
+        "layer": 35,
+        "tensor": "blk.35.ffn_gate.weight",
+        "shape": [
+          12288,
+          4096
+        ],
+        "max_abs_diff": 0.0
+      },
+      {
+        "layer": 35,
+        "tensor": "blk.35.ffn_up.weight",
+        "shape": [
+          12288,
+          4096
+        ],
+        "max_abs_diff": 0.0
+      },
+      {
+        "layer": 35,
+        "tensor": "blk.35.ffn_down.weight",
+        "shape": [
+          4096,
+          12288
+        ],
+        "max_abs_diff": 0.0
+      }
+    ]
+  },
+  "ppl_2chunk": {
+    "model_path": "/content/wsp_work/artifacts/qwen3_8b/baselines/qwen3_8b-Q4_0.gguf",
+    "model_sha256": "3b3b4b972dd8802b01c4ca1c1b0463925e5183dc8e0465428b1db118427a3112",
+    "text_path": "/content/weight-space-programming/datasets/wsp/test_wikitext2_raw.txt",
+    "chunks": 2,
+    "ctx_size": 512,
+    "ppl": 11.0267,
+    "ppl_se": 1.69869,
+    "elapsed_sec": 17.35
+  },
+  "eval_3items": {
+    "tag": "qwen3_8b_smoke_3items",
+    "ended_utc": "2026-12-17T21:56:07.877379+00:00",
+    "wall_sec": 5.0,
+    "model_path": "/content/wsp_work/artifacts/qwen3_8b/baselines/qwen3_8b-Q4_0.gguf",
+    "model_sha256": "3b3b4b972dd8802b01c4ca1c1b0463925e5183dc8e0465428b1db118427a3112",
+    "benchmark": "math",
+    "n": 3,
+    "correct": 0,
+    "accuracy": 0.0,
+    "wilson_95ci": [
+      0.0,
+      0.5615
+    ],
+    "hit_limit_count": 3,
+    "hit_limit_rate": 1.0,
+    "loop_count": 0,
+    "loop_rate": 0.0,
+    "think_close_rate": 0.0,
+    "latent_in_think_count": 0,
+    "error_count": 0,
+    "total_prompt_tokens": 390,
+    "total_generated_tokens": 768,
+    "mean_completion_tokens": 256.0,
+    "median_completion_tokens": 256,
+    "median_slot_tps": 119.22,
+    "by_group": {
+      "level_1": {
+        "n": 3,
+        "correct": 0,
+        "hit_limit": 3,
+        "loop": 0,
+        "tokens": 768,
+        "acc": 0.0,
+        "mean_tokens": 256.0
+      }
+    }
+  }
+}

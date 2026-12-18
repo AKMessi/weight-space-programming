@@ -1,0 +1,52 @@
+{
+  "schema": "wsp_eval_v1",
+  "tag": "qwen3_8b_dev_oblique_a0.15",
+  "started_utc": "2026-12-17T22:36:34.537272+00:00",
+  "model_path": "/content/wsp_work/artifacts/qwen3_8b/tmp/dev_oblique_a0.15_Q8_0.gguf",
+  "model_sha256": "d4afd4ce75358fd560efa93ef1e75b3f7481dcf35ad0c62bebf7948634f22b14",
+  "model_bytes": 8709525888,
+  "dataset_path": "/content/weight-space-programming/datasets/wsp/dev_math_60.jsonl",
+  "dataset_sha256": "dd9729dce118e16823e29942965771307e1d615365fe79c00f0be81b42f2efb9",
+  "benchmark": "math",
+  "num_items": 30,
+  "max_tokens": 2048,
+  "temperature": 0.6,
+  "top_p": 0.95,
+  "top_k": 20,
+  "seed": 42,
+  "enable_thinking": true,
+  "system_prompt": null,
+  "sampling_extra": {},
+  "parallel": 20,
+  "ctx_size": 51200,
+  "device": "auto",
+  "ngl": 99,
+  "llama_version": [
+    "version: 1.2.0-dev (build 1, commit 4fd7910)",
+    "built with GNU 13.3.0 for Linux x86_64"
+  ],
+  "server_start": {
+    "cmd": [
+      "llama-server",
+      "-m",
+      "/content/wsp_work/artifacts/qwen3_8b/tmp/dev_oblique_a0.15_Q8_0.gguf",
+      "--host",
+      "127.0.0.1",
+      "--port",
+      "34661",
+      "-ngl",
+      "99",
+      "-c",
+      "51200",
+      "-np",
+      "20",
+      "--cache-ram",
+      "0",
+      "--reasoning-format",
+      "none",
+      "--no-webui"
+    ],
+    "port": 34661,
+    "startup_sec": 3.67
+  }
+}

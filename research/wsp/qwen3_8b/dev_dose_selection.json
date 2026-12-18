@@ -1,0 +1,34 @@
+{
+  "model": "qwen3_8b",
+  "layers": [
+    26,
+    28,
+    30
+  ],
+  "baseline_dev_ppl": 9.1306,
+  "baseline_dev_clean_eos": 0.3,
+  "oblique": {
+    "arm": "oblique_a0.45",
+    "alpha": 0.45,
+    "clean_eos_acc": 0.5,
+    "std_acc": 0.5,
+    "dppl": 0.1426,
+    "passes_ppl_gate": true
+  },
+  "bawsc32": {
+    "arm": "bawsc32_a0.50",
+    "alpha": 0.5,
+    "clean_eos_acc": 0.4666666666666667,
+    "std_acc": 0.4666666666666667,
+    "dppl": -0.0019,
+    "passes_ppl_gate": true
+  },
+  "bawsc256": {
+    "arm": "bawsc256_a0.50",
+    "alpha": 0.5,
+    "clean_eos_acc": 0.4,
+    "std_acc": 0.43333333333333335,
+    "dppl": -0.0304,
+    "passes_ppl_gate": true
+  }
+}
