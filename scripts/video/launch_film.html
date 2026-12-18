@@ -1,0 +1,1701 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Weight-Space Programming — Launch Film (1080p60)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1920px; height: 1080px; overflow: hidden; background: #050812; }
+  canvas { display: block; width: 1920px; height: 1080px; }
+</style>
+</head>
+<body>
+<canvas id="stage" width="1920" height="1080"></canvas>
+<script>
+const canvas = document.getElementById('stage');
+const ctx = canvas.getContext('2d', { alpha: false });
+const W = 1920, H = 1080;
+const TOTAL_DUR = 108.0;
+
+// Typography families (Google Fonts loaded before Frame 0, crisp Windows fallbacks)
+const F_DISP = '"Space Grotesk", "Segoe UI", sans-serif';
+const F_BODY = '"Inter", "Segoe UI", sans-serif';
+const F_MONO = '"JetBrains Mono", "Consolas", monospace';
+
+// Palette
+const C = {
+  bg0: '#050812',
+  bg1: '#0A1022',
+  card: 'rgba(13, 21, 40, 0.78)',
+  cardSolid: '#0D1528',
+  border: 'rgba(148, 163, 184, 0.18)',
+  borderHi: 'rgba(96, 165, 250, 0.42)',
+  ink: '#F8FAFC',
+  ink2: '#CBD5E1',
+  muted: '#94A3B8',
+  dim: '#64748B',
+  blue: '#3B82F6',
+  blueBright: '#60A5FA',
+  indigo: '#6366F1',
+  emerald: '#10B981',
+  emeraldBright: '#34D399',
+  amber: '#F59E0B',
+  amberBright: '#FBBF24',
+  red: '#EF4444',
+  redBright: '#F87171',
+  cyan: '#06B6D4',
+};
+
+// Exact measured pre-readout MLPProj arrays from research/wsp/*/layer_profile.json
+const ANATOMY = [
+  {
+    name: 'Qwen3-0.6B', sub: '28L Pure GQA · vb_std 0.048',
+    vals: [0.227,0.314,0.125,0.251,0.153,0.154,0.252,0.253,0.337,0.461,0.648,0.377,0.280,0.038,0.160,0.138,1.124,1.272,1.516,2.287,3.288,4.699,6.977,3.836,2.967,-0.179,4.602],
+    targets: [18,20,22], special: [], color: '#3B82F6',
+  },
+  {
+    name: 'Qwen3.5-0.8B', sub: '24L Hybrid DeltaNet + Full-Attn',
+    vals: [0.064,0.040,0.023,0.014,0.023,0.021,0.023,-0.003,0.004,0.012,0.005,0.004,0.015,0.017,0.092,0.172,0.113,0.121,0.071,0.137,0.127,0.167,0.147],
+    targets: [15,19,21], special: [3,7,11], color: '#10B981',
+  },
+  {
+    name: 'DeepSeek-R1-1.5B', sub: '28L Qwen2 RL · 35× late surge',
+    vals: [1.087,0.264,0.507,0.181,0.561,-0.318,0.421,0.184,0.132,0.369,0.169,-0.233,0.008,-0.030,0.106,0.425,0.349,0.012,0.038,1.316,1.481,2.467,2.672,1.945,2.853,5.528,7.776],
+    targets: [20,22,25], special: [], color: '#8B5CF6',
+  },
+  {
+    name: 'Llama-3.1-8B', sub: '32L Meta Llama · tightest b* 0.011',
+    vals: [0.046,0.029,0.040,0.065,0.064,0.064,0.060,0.030,0.054,0.041,0.027,-0.006,0.043,0.045,0.117,0.058,0.067,0.113,0.123,0.257,0.096,0.174,0.226,0.332,0.280,0.212,0.412,0.289,0.238,0.357,2.327],
+    targets: [23,25,27], special: [], color: '#06B6D4',
+  },
+  {
+    name: 'Qwen3-8B (8.19B)', sub: '36L Native-RL · L16 33.5× JUMP!',
+    vals: [0.630,0.214,0.310,0.254,0.346,0.455,0.321,0.204,0.536,0.579,0.447,0.587,0.499,0.427,0.376,0.582,19.494,1.808,1.731,2.834,2.329,2.136,3.581,4.183,3.518,5.103,5.054,5.161,6.560,5.053,7.051,6.759,5.875,7.672,20.082],
+    targets: [26,28,30], special: [16], color: '#F59E0B',
+  },
+];
+
+// Math helpers
+const clamp = (v, a=0, b=1) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const easeOutCubic = t => 1 - Math.pow(1 - clamp(t), 3);
+const easeOutQuint = t => 1 - Math.pow(1 - clamp(t), 5);
+const easeInOutCubic = t => {
+  const x = clamp(t);
+  return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+};
+const easeOutBack = t => {
+  const x = clamp(t);
+  const c1 = 1.4, c3 = c1 + 1;
+  return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2);
+};
+const seg = (t, t0, t1, ease=easeOutCubic) => ease(clamp((t - t0) / Math.max(1e-6, t1 - t0)));
+
+// Drawing primitives
+function roundRect(x, y, w, h, r=16) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+function drawCard(x, y, w, h, r=18, border=C.border, fill=C.card) {
+  ctx.save();
+  roundRect(x, y, w, h, r);
+  ctx.fillStyle = fill;
+  ctx.fill();
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = border;
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawPill(x, y, text, color=C.blueBright, bg='rgba(59,130,246,0.14)', border='rgba(96,165,250,0.35)') {
+  ctx.save();
+  ctx.font = `600 17px ${F_MONO}`;
+  const tw = ctx.measureText(text).width;
+  const pw = tw + 28, ph = 34;
+  roundRect(x, y, pw, ph, 17);
+  ctx.fillStyle = bg;
+  ctx.fill();
+  ctx.lineWidth = 1.2;
+  ctx.strokeStyle = border;
+  ctx.stroke();
+  ctx.fillStyle = color;
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'left';
+  ctx.fillText(text, x + 14, y + ph / 2 + 0.5);
+  ctx.restore();
+  return pw;
+}
+
+function drawGlow(cx, cy, r, rgba) {
+  const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
+  g.addColorStop(0, rgba);
+  g.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+}
+
+function drawBackground(t, accentA='rgba(37,99,235,0.18)', accentB='rgba(16,185,129,0.14)') {
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, '#050812');
+  g.addColorStop(0.55, '#091022');
+  g.addColorStop(1, '#050812');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, W, H);
+
+  // Slowly drifting ambient volumetric blooms
+  drawGlow(380 + Math.sin(t * 0.25) * 90, 260 + Math.cos(t * 0.2) * 50, 620, accentA);
+  drawGlow(1540 + Math.cos(t * 0.22) * 90, 800 + Math.sin(t * 0.18) * 55, 640, accentB);
+
+  // Architectural hairline coordinate grid
+  ctx.save();
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.045)';
+  ctx.lineWidth = 1;
+  const step = 64;
+  const ox = (t * 8) % step;
+  for (let x = -step + ox; x < W + step; x += step) {
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
+  }
+  for (let y = 0; y < H; y += step) {
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+const ACT_META = [
+  { t0: 0,   t1: 9,   num: '01', label: 'WEIGHT-SPACE PROGRAMMING' },
+  { t0: 9,   t1: 20,  num: '02', label: 'THE PROBLEM & QUANTIZATION CLIFF' },
+  { t0: 20,  t1: 33,  num: '03', label: 'TWO EVALUATION TRAPS' },
+  { t0: 33,  t1: 46,  num: '04', label: 'UNIVERSAL 5-MODEL ANATOMY' },
+  { t0: 46,  t1: 60,  num: '05', label: 'THREE CLOSED-FORM INVENTIONS' },
+  { t0: 60,  t1: 76,  num: '06', label: 'THEOREM 1, COROLLARY 1 & 8 QUANTIZERS' },
+  { t0: 76,  t1: 89,  num: '07', label: '5-MODEL CAUSAL PROOF (0.6B → 8.2B)' },
+  { t0: 89,  t1: 100, num: '08', label: 'LOW-BIT PROOFS & HONEST BOUNDARIES' },
+  { t0: 100, t1: 108, num: '09', label: 'OPEN RESEARCH · REPRODUCIBLE TODAY' },
+];
+
+function drawHUD(t, actIdx) {
+  const m = ACT_META[actIdx];
+  // Top 3px gradient progress hairline
+  const prog = clamp(t / TOTAL_DUR);
+  ctx.fillStyle = 'rgba(255,255,255,0.06)';
+  ctx.fillRect(0, 0, W, 4);
+  const pg = ctx.createLinearGradient(0, 0, W * prog, 0);
+  pg.addColorStop(0, C.blue);
+  pg.addColorStop(0.55, C.cyan);
+  pg.addColorStop(1, C.emerald);
+  ctx.fillStyle = pg;
+  ctx.fillRect(0, 0, W * prog, 4);
+
+  if (actIdx === 0 || actIdx === 8) return; // Clean minimal HUD on hero intro & finale
+
+  ctx.save();
+  ctx.font = `600 16px ${F_MONO}`;
+  ctx.fillStyle = C.blueBright;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(`ACT ${m.num} / 09`, 88, 44);
+  ctx.fillStyle = C.muted;
+  ctx.fillText(`·   ${m.label}`, 206, 44);
+
+  ctx.textAlign = 'right';
+  ctx.fillStyle = C.dim;
+  ctx.fillText('WEIGHT-SPACE PROGRAMMING · AARYAN KAKAD · DEC 2026', W - 88, 44);
+
+  ctx.strokeStyle = 'rgba(148,163,184,0.12)';
+  ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(88, 68); ctx.lineTo(W - 88, 68); ctx.stroke();
+  ctx.restore();
+}
+
+function drawSectionHeader(x, y, eyebrow, title, subtitle, alpha=1) {
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+  ctx.font = `600 17px ${F_MONO}`;
+  ctx.fillStyle = C.emeraldBright;
+  ctx.fillText(eyebrow, x, y);
+
+  ctx.font = `700 48px ${F_DISP}`;
+  ctx.fillStyle = C.ink;
+  ctx.fillText(title, x, y + 26);
+
+  if (subtitle) {
+    ctx.font = `400 22px ${F_BODY}`;
+    ctx.fillStyle = C.ink2;
+    ctx.fillText(subtitle, x, y + 86);
+  }
+  ctx.restore();
+}
+
+function wrapText(text, x, y, maxW, lineH) {
+  const words = text.split(' ');
+  let line = '', cy = y;
+  for (let i = 0; i < words.length; i++) {
+    const test = line ? line + ' ' + words[i] : words[i];
+    if (ctx.measureText(test).width > maxW && line) {
+      ctx.fillText(line, x, cy);
+      line = words[i];
+      cy += lineH;
+    } else {
+      line = test;
+    }
+  }
+  if (line) ctx.fillText(line, x, cy);
+  return cy + lineH;
+}
+
+/* =========================================================================
+   ACT 1 (0 - 9s): CINEMATIC HOOK & TITLE REVEAL
+   ========================================================================= */
+function renderAct1(lt, t) {
+  drawBackground(t, 'rgba(37,99,235,0.22)', 'rgba(16,185,129,0.18)');
+
+  // Animated weight-space lattice behind title
+  ctx.save();
+  const meshAlpha = seg(lt, 0.0, 2.0) * 0.55;
+  ctx.globalAlpha = meshAlpha;
+  const cols = 16, rows = 9;
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const px = 120 + c * 112 + Math.sin(t * 0.9 + r * 0.6) * 8;
+      const py = 120 + r * 105 + Math.cos(t * 0.8 + c * 0.5) * 8;
+      const wave = Math.sin(c * 0.45 - t * 2.2 + r * 0.25);
+      const isActive = wave > 0.65;
+      ctx.fillStyle = isActive ? 'rgba(16, 185, 129, 0.55)' : 'rgba(59, 130, 246, 0.20)';
+      ctx.beginPath();
+      ctx.arc(px, py, isActive ? 4.2 : 2.2, 0, Math.PI * 2);
+      ctx.fill();
+      if (c < cols - 1) {
+        ctx.strokeStyle = isActive ? 'rgba(16,185,129,0.18)' : 'rgba(59,130,246,0.06)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(px, py);
+        ctx.lineTo(120 + (c + 1) * 112 + Math.sin(t * 0.9 + r * 0.6) * 8, py);
+        ctx.stroke();
+      }
+    }
+  }
+  ctx.restore();
+
+  // Center luminous aura
+  drawGlow(W / 2, H / 2 - 40, 480, `rgba(59, 130, 246, ${0.18 * seg(lt, 0.4, 2.2)})`);
+
+  // Eyebrow pill
+  const p1 = seg(lt, 0.4, 1.4);
+  ctx.save();
+  ctx.globalAlpha = p1;
+  ctx.translate(0, (1 - p1) * 24);
+  const eyebrow = 'ZERO GRADIENTS   ·   ZERO EXTRA BYTES   ·   ZERO RUNTIME LATENCY';
+  ctx.font = `600 19px ${F_MONO}`;
+  const ew = ctx.measureText(eyebrow).width + 48;
+  roundRect(W / 2 - ew / 2, 272, ew, 44, 22);
+  ctx.fillStyle = 'rgba(16, 185, 129, 0.12)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(52, 211, 153, 0.45)';
+  ctx.lineWidth = 1.4;
+  ctx.stroke();
+  ctx.fillStyle = C.emeraldBright;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(eyebrow, W / 2, 294);
+  ctx.restore();
+
+  // Hero display title
+  const p2 = seg(lt, 1.0, 2.2, easeOutQuint);
+  ctx.save();
+  ctx.globalAlpha = p2;
+  ctx.translate(0, (1 - p2) * 38);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = `700 106px ${F_DISP}`;
+  const tg = ctx.createLinearGradient(320, 380, 1600, 460);
+  tg.addColorStop(0, '#FFFFFF');
+  tg.addColorStop(0.55, '#E0F2FE');
+  tg.addColorStop(1, '#6EE7B7');
+  ctx.fillStyle = tg;
+  ctx.fillText('WEIGHT-SPACE', W / 2, 415);
+  ctx.fillText('PROGRAMMING', W / 2, 528);
+  ctx.restore();
+
+  // Subtitle
+  const p3 = seg(lt, 1.9, 3.0);
+  ctx.save();
+  ctx.globalAlpha = p3;
+  ctx.translate(0, (1 - p3) * 20);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = `400 30px ${F_BODY}`;
+  ctx.fillStyle = C.ink2;
+  ctx.fillText('Compiling reasoning fixes straight into frozen LLM weights —', W / 2, 636);
+  ctx.fillStyle = C.ink;
+  ctx.font = `600 30px ${F_BODY}`;
+  ctx.fillText('and making them survive 4-bit & 3-bit quantization.', W / 2, 680);
+  ctx.restore();
+
+  // Bottom verified telemetry ribbon (counts up!)
+  const p4 = seg(lt, 3.0, 4.4);
+  if (p4 > 0.01) {
+    ctx.save();
+    ctx.globalAlpha = p4;
+    ctx.translate(0, (1 - p4) * 24);
+    const stats = [
+      { v: `${Math.round(lerp(1, 5, seg(lt, 3.2, 4.5)))} MODELS`, s: '0.6B → 8.2B (4 ARCHS)' },
+      { v: `${Math.round(lerp(1, 8, seg(lt, 3.4, 4.7)))} QUANTIZERS`, s: 'GGUF · AWQ · GPTQ · NF4' },
+      { v: `${Math.round(lerp(1000, 33741, seg(lt, 3.5, 5.2))).toLocaleString()}`, s: 'VERIFIED RESPONSES' },
+      { v: '0 ERRORS', s: '40.28M TOKENS AUDITED' },
+    ];
+    const cw = 370, gap = 28, totalW = cw * 4 + gap * 3;
+    const sx = W / 2 - totalW / 2;
+    stats.forEach((st, i) => {
+      const bx = sx + i * (cw + gap);
+      drawCard(bx, 780, cw, 128, 16, i === 3 ? 'rgba(52,211,153,0.4)' : C.border);
+      ctx.textAlign = 'center';
+      ctx.font = `700 38px ${F_DISP}`;
+      ctx.fillStyle = i === 3 ? C.emeraldBright : C.ink;
+      ctx.fillText(st.v, bx + cw / 2, 830);
+      ctx.font = `500 16px ${F_MONO}`;
+      ctx.fillStyle = C.muted;
+      ctx.fillText(st.s, bx + cw / 2, 875);
+    });
+
+    ctx.textAlign = 'center';
+    ctx.font = `500 19px ${F_MONO}`;
+    ctx.fillStyle = C.muted;
+    ctx.fillText('AARYAN KAKAD  ·  INDEPENDENT MACHINE LEARNING RESEARCHER  ·  DECEMBER 2026', W / 2, 976);
+    ctx.restore();
+  }
+}
+
+/* =========================================================================
+   ACT 2 (9 - 20s): THE PROBLEM — OVERTHINKING & THE QUANTIZATION CLIFF
+   ========================================================================= */
+function renderAct2(lt, t) {
+  drawBackground(t, 'rgba(239,68,68,0.16)', 'rgba(245,158,11,0.14)');
+  const ha = seg(lt, 0.0, 0.8);
+  drawSectionHeader(88, 92, 'THE FAILURE MODE', 'Reasoning LLMs Solve Early — Then Loop to Death',
+    'Under finite budgets, chain-of-thought models get trapped in self-doubt. Low-bit quantization explodes those loops up to 8.2×.', ha);
+
+  // LEFT CARD: Live animated <think> token-exhaustion terminal
+  const lIn = seg(lt, 0.5, 1.4);
+  ctx.save();
+  ctx.globalAlpha = lIn;
+  drawCard(88, 232, 830, 740, 20, 'rgba(239,68,68,0.35)');
+  // Window topbar
+  ctx.fillStyle = 'rgba(239,68,68,0.10)';
+  roundRect(88, 232, 830, 52, 20);
+  ctx.fill();
+  ctx.font = `600 17px ${F_MONO}`;
+  ctx.fillStyle = C.redBright;
+  ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  ctx.fillText('●  LIVE REASONING TRACE   ·   MATH-500 (budget = 2,048 tokens)', 116, 258);
+
+  // Streaming trace lines
+  const traceLines = [
+    { at: 1.0, col: C.blueBright, txt: '<think>' },
+    { at: 1.3, col: C.ink2, txt: 'Let S = sum_{k=1}^{12} (2k + 1). Notice 2k+1 are consecutive odds.' },
+    { at: 1.9, col: C.ink2, txt: 'Sum of first 12 odd integers starting from 3: (13² - 1) = 168.' },
+    { at: 2.6, col: C.emeraldBright, txt: '✓ Correct answer computed at token 310: 168.' },
+    { at: 3.3, col: C.amberBright, txt: 'Wait, let me double-check that step just to be sure...' },
+    { at: 4.1, col: C.amberBright, txt: 'Actually, wait — did I index from k=0 or k=1? Let me re-verify...' },
+    { at: 4.9, col: C.redBright, txt: 'Wait, let me check again... Wait, let me double-check...' },
+    { at: 5.6, col: C.redBright, txt: 'Wait, let me check again... Wait, let me double-check...' },
+    { at: 6.2, col: C.redBright, txt: 'Wait, let me check again... Wait, let me double-check...' },
+    { at: 6.8, col: C.red, txt: '[... 1,400+ tokens of verbatim repetition loop ...]' },
+  ];
+  ctx.font = `500 18.5px ${F_MONO}`;
+  ctx.textBaseline = 'top';
+  traceLines.forEach((ln, idx) => {
+    const a = seg(lt, ln.at, ln.at + 0.35);
+    if (a <= 0.01) return;
+    ctx.save();
+    ctx.globalAlpha = a * lIn;
+    ctx.fillStyle = ln.col;
+    ctx.fillText(ln.txt, 118, 312 + idx * 42);
+    ctx.restore();
+  });
+
+  // Live animated token budget bar
+  const tokFrac = seg(lt, 1.2, 7.6, easeInOutCubic);
+  const tokCount = Math.round(tokFrac * 2048);
+  const bx = 118, by = 766, bw = 770, bh = 32;
+  ctx.font = `600 18px ${F_MONO}`;
+  ctx.fillStyle = tokFrac > 0.92 ? C.redBright : C.ink2;
+  ctx.fillText(`TOKEN BUDGET:  ${tokCount.toLocaleString()} / 2,048`, bx, by - 32);
+  ctx.textAlign = 'right';
+  ctx.fillText(tokFrac > 0.98 ? 'FINISH_REASON = LENGTH (0% CREDIT)' : 'GENERATING...', bx + bw, by - 32);
+  ctx.textAlign = 'left';
+
+  roundRect(bx, by, bw, bh, 10);
+  ctx.fillStyle = 'rgba(255,255,255,0.07)';
+  ctx.fill();
+  const barCol = tokFrac < 0.45 ? C.emerald : (tokFrac < 0.78 ? C.amber : C.red);
+  roundRect(bx, by, Math.max(12, bw * tokFrac), bh, 10);
+  ctx.fillStyle = barCol;
+  ctx.fill();
+
+  // Failed non-weight decoder callout inside left card
+  const failA = seg(lt, 7.2, 8.2);
+  ctx.save();
+  ctx.globalAlpha = failA * lIn;
+  roundRect(118, 834, 770, 108, 14);
+  ctx.fillStyle = 'rgba(239,68,68,0.12)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(239,68,68,0.35)';
+  ctx.lineWidth = 1.2; ctx.stroke();
+  ctx.font = `700 20px ${F_DISP}`;
+  ctx.fillStyle = C.redBright;
+  ctx.fillText('Decoding hacks fail:', 142, 854);
+  ctx.font = `400 19px ${F_BODY}`;
+  ctx.fillStyle = C.ink2;
+  ctx.fillText('DRY repetition sampler destroys valid math equations: 36.7% → 23.3% (p = 0.039).', 142, 888);
+  ctx.fillText('Concise prompting & presence penalties give no significant gain (p = 0.508).', 142, 914);
+  ctx.restore();
+  ctx.restore();
+
+  // RIGHT CARD: Scale-Dependent Quantization Collapse Cliff (0.6B -> 8.0B)
+  const rIn = seg(lt, 1.5, 2.5);
+  ctx.save();
+  ctx.globalAlpha = rIn;
+  drawCard(952, 232, 880, 740, 20, 'rgba(245,158,11,0.35)');
+  ctx.font = `700 26px ${F_DISP}`;
+  ctx.fillStyle = C.ink;
+  ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+  ctx.fillText('The Scale-Dependent Quantization Cliff', 986, 260);
+  ctx.font = `400 19px ${F_BODY}`;
+  ctx.fillStyle = C.muted;
+  ctx.fillText('4-bit & 3-bit GGUF quantization triggers catastrophic loop cliffs (cal_math_50)', 986, 296);
+
+  // Animated 4-precision line chart (Q8_0 -> Q4_K_M -> Q4_0 -> Q3_K_M)
+  const px = 1034, py = 360, pw = 750, ph = 350;
+  const quants = ['8-bit Q8_0', '4-bit Q4_K_M', '4-bit Q4_0', '3-bit Q3_K_M'];
+  const series = [
+    { name: 'Qwen3.5-0.8B Loops (%)', col: '#EF4444', pts: [34, 40, 88, 92] },
+    { name: 'Qwen3-0.6B Loops (%)', col: '#F59E0B', pts: [24, 26, 46, 74] },
+    { name: 'DeepSeek-1.5B Limits (%)', col: '#A78BFA', pts: [36, 42, 36, 58] },
+    { name: 'Llama-8B Accuracy (%)', col: '#34D399', pts: [68, 58, 56, 52] },
+  ];
+
+  // Grid & axes
+  [0, 25, 50, 75, 100].forEach(v => {
+    const gy = py + ph - (v / 100) * ph;
+    ctx.strokeStyle = 'rgba(148,163,184,0.12)';
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(px, gy); ctx.lineTo(px + pw, gy); ctx.stroke();
+    ctx.font = `500 15px ${F_MONO}`;
+    ctx.fillStyle = C.dim;
+    ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+    ctx.fillText(`${v}%`, px - 14, gy);
+  });
+  quants.forEach((q, i) => {
+    const gx = px + (i / 3) * pw;
+    ctx.font = `600 16px ${F_MONO}`;
+    ctx.fillStyle = i >= 2 ? C.amberBright : C.muted;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+    ctx.fillText(q, gx, py + ph + 16);
+  });
+
+  // Draw animated curves progressively
+  const drawProg = seg(lt, 2.6, 7.0, easeOutCubic);
+  series.forEach((s, si) => {
+    ctx.save();
+    ctx.strokeStyle = s.col;
+    ctx.lineWidth = 4;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    const totalSegs = 3;
+    const pCur = drawProg * totalSegs;
+    for (let i = 0; i < 4; i++) {
+      const gx = px + (i / 3) * pw;
+      const gy = py + ph - (s.pts[i] / 100) * ph;
+      if (i === 0) {
+        ctx.moveTo(gx, gy);
+      } else if (pCur >= i) {
+        ctx.lineTo(gx, gy);
+      } else if (pCur > i - 1) {
+        const frac = pCur - (i - 1);
+        const px0 = px + ((i - 1) / 3) * pw;
+        const py0 = py + ph - (s.pts[i - 1] / 100) * ph;
+        ctx.lineTo(lerp(px0, gx, frac), lerp(py0, gy, frac));
+      }
+    }
+    ctx.stroke();
+    // Dots & final value callouts
+    for (let i = 0; i < 4; i++) {
+      if (pCur + 0.05 < i) continue;
+      const gx = px + (i / 3) * pw;
+      const gy = py + ph - (s.pts[i] / 100) * ph;
+      ctx.fillStyle = s.col;
+      ctx.beginPath(); ctx.arc(gx, gy, 6.5, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#050812'; ctx.lineWidth = 2; ctx.stroke();
+      if (i === 3 && drawProg > 0.95) {
+        ctx.font = `700 17px ${F_MONO}`;
+        ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+        ctx.fillStyle = s.col;
+        ctx.fillText(`${s.pts[3]}%`, gx + 12, gy);
+      }
+    }
+    ctx.restore();
+  });
+
+  // Legend row
+  series.forEach((s, i) => {
+    const lx = 990 + (i % 2) * 405;
+    const ly = 766 + Math.floor(i / 2) * 34;
+    ctx.fillStyle = s.col;
+    roundRect(lx, ly + 4, 22, 6, 3); ctx.fill();
+    ctx.font = `600 17px ${F_BODY}`;
+    ctx.fillStyle = C.ink2;
+    ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+    ctx.fillText(s.name, lx + 32, ly - 2);
+  });
+
+  // Bottom cliff takeaway callout
+  const cA = seg(lt, 6.8, 7.9);
+  ctx.save();
+  ctx.globalAlpha = cA * rIn;
+  roundRect(986, 846, 812, 96, 14);
+  ctx.fillStyle = 'rgba(245,158,11,0.12)'; ctx.fill();
+  ctx.strokeStyle = 'rgba(245,158,11,0.38)'; ctx.lineWidth = 1.2; ctx.stroke();
+  ctx.font = `600 18.5px ${F_BODY}`;
+  ctx.fillStyle = C.amberBright;
+  ctx.fillText('Small 0.6B–0.8B models explode at 4-bit (88%–92% loops).', 1010, 866);
+  ctx.fillStyle = C.ink2;
+  ctx.font = `400 16.5px ${F_BODY}`;
+  ctx.fillText('1.5B & 8B models shift the cliff to 3-bit Q3_K_M (Llama-8B -16 pp; Qwen3-8B 82.7% timeouts).', 1010, 902);
+  ctx.restore();
+  ctx.restore();
+}
+
+/* =========================================================================
+   ACT 3 (20 - 33s): TWO METHODOLOGICAL TRAPS (GREEDY ILLUSION & ECHO TRAP)
+   ========================================================================= */
+function renderAct3(lt, t) {
+  drawBackground(t, 'rgba(239,68,68,0.16)', 'rgba(59,130,246,0.14)');
+  const ha = seg(lt, 0.0, 0.8);
+  drawSectionHeader(88, 92, 'DISCOVERY 01  ·  EVALUATION RIGOR', 'Two Traps That Make Pure Random Noise Look Significant',
+    'Before claiming any weight edit works, we ran Frobenius-matched Gaussian noise controls across 0.6B, 8.03B, and 8.19B.', ha);
+
+  // LEFT CARD: Bidirectional Greedy-Perturbation Illusion (morphs from Greedy -> Stochastic at lt = 6.5s!)
+  const morph = seg(lt, 6.2, 7.6, easeInOutCubic);
+  const lIn = seg(lt, 0.5, 1.3);
+  ctx.save();
+  ctx.globalAlpha = lIn;
+  drawCard(88, 232, 1010, 740, 20, morph > 0.5 ? 'rgba(52,211,153,0.4)' : 'rgba(239,68,68,0.42)');
+
+  ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+  ctx.font = `700 28px ${F_DISP}`;
+  ctx.fillStyle = C.ink;
+  ctx.fillText('1. The Bidirectional Greedy-Perturbation Illusion', 122, 262);
+
+  // Animated mode toggle badge
+  const modeTxt = morph < 0.5 ? 'DECODING MODE:  GREEDY temp = 0.0  (CHAOTIC ILLUSION!)' : 'DECODING MODE:  MULTI-SEED STOCHASTIC temp = 0.6  (TRUTH!)';
+  drawPill(122, 308, modeTxt,
+    morph < 0.5 ? C.redBright : C.emeraldBright,
+    morph < 0.5 ? 'rgba(239,68,68,0.16)' : 'rgba(16,185,129,0.16)',
+    morph < 0.5 ? 'rgba(239,68,68,0.45)' : 'rgba(52,211,153,0.45)');
+
+  // Diverging bar chart: Greedy vs Stochastic
+  const items = [
+    { label: 'Qwen3-0.6B', sub: 'Random Noise', g: 6.0, s: -0.33, noteG: '+6.0pp fake!', noteS: '-0.3pp (p=1.0)' },
+    { label: 'Llama-8B', sub: 'Random Noise', g: 4.67, s: 3.00, noteG: '+4.7pp (14% flip)', noteS: '+3.0pp (n.s.)' },
+    { label: 'Qwen3-8B (8.2B)', sub: 'Random Noise', g: -6.0, s: -0.33, noteG: '-6.0pp (p=0.049!)', noteS: '-0.3pp (p=1.0)' },
+    { label: 'Llama-8B', sub: 'BA-WSC k=256', g: 10.0, s: 3.67, noteG: '+10.0pp (2.7×!)', noteS: '+3.7pp real' },
+    { label: '5-Model Pooled', sub: 'Random (N=1,200)', g: 0.0, s: 0.17, noteG: '±6.0pp chaos', noteS: '+0.17pp (p=.93!)' },
+  ];
+
+  const cx = 148, cy = 382, cw = 890, ch = 360;
+  const yZero = cy + ch * 0.58; // maps +12pp at top to -8pp at bottom
+  const pxPerPP = ch / 20.0;
+
+  // Horizontal zero & grid
+  [-6, 0, 6, 10].forEach(v => {
+    const y = yZero - v * pxPerPP;
+    ctx.strokeStyle = v === 0 ? 'rgba(248,250,252,0.45)' : 'rgba(148,163,184,0.12)';
+    ctx.lineWidth = v === 0 ? 1.8 : 1;
+    ctx.beginPath(); ctx.moveTo(cx, y); ctx.lineTo(cx + cw, y); ctx.stroke();
+    ctx.font = `500 15px ${F_MONO}`;
+    ctx.fillStyle = v === 0 ? C.ink : C.dim;
+    ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+    ctx.fillText(`${v > 0 ? '+' : ''}${v}pp`, cx - 10, y);
+  });
+
+  const barIntro = seg(lt, 1.3, 2.6, easeOutBack);
+  const bw = 112, step = cw / items.length;
+  items.forEach((it, i) => {
+    const val = lerp(it.g, it.s, morph) * barIntro;
+    const x = cx + i * step + (step - bw) / 2;
+    const yTop = val >= 0 ? yZero - val * pxPerPP : yZero;
+    const bh = Math.max(3, Math.abs(val) * pxPerPP);
+
+    let fill;
+    if (i === 3) fill = morph < 0.5 ? '#F59E0B' : '#10B981';
+    else if (i === 4) fill = '#64748B';
+    else fill = morph < 0.5 ? '#EF4444' : '#475569';
+
+    roundRect(x, yTop, bw, bh, 8);
+    ctx.fillStyle = fill;
+    ctx.fill();
+
+    // Value label
+    ctx.font = `700 17px ${F_MONO}`;
+    ctx.textAlign = 'center';
+    ctx.fillStyle = (i === 2 && morph < 0.5) ? C.redBright : (i === 3 && morph >= 0.5 ? C.emeraldBright : C.ink);
+    const lbl = morph < 0.5 ? it.noteG : it.noteS;
+    ctx.textBaseline = val >= 0 ? 'bottom' : 'top';
+    ctx.fillText(lbl, x + bw / 2, val >= 0 ? yTop - 8 : yTop + bh + 8);
+
+    // X-axis label
+    ctx.textBaseline = 'top';
+    ctx.font = `600 16px ${F_BODY}`;
+    ctx.fillStyle = C.ink;
+    ctx.fillText(it.label, x + bw / 2, cy + ch + 18);
+    ctx.font = `400 14.5px ${F_MONO}`;
+    ctx.fillStyle = C.muted;
+    ctx.fillText(it.sub, x + bw / 2, cy + ch + 40);
+  });
+
+  // Proposition 1 summary banner at bottom of Left Card
+  const propA = seg(lt, 3.0, 4.2);
+  ctx.save();
+  ctx.globalAlpha = propA * lIn;
+  roundRect(122, 822, 942, 122, 14);
+  ctx.fillStyle = morph < 0.5 ? 'rgba(239,68,68,0.10)' : 'rgba(16,185,129,0.11)';
+  ctx.fill();
+  ctx.strokeStyle = morph < 0.5 ? 'rgba(239,68,68,0.35)' : 'rgba(52,211,153,0.40)';
+  ctx.lineWidth = 1.2; ctx.stroke();
+  ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+  ctx.font = `700 18px ${F_DISP}`;
+  ctx.fillStyle = morph < 0.5 ? C.redBright : C.emeraldBright;
+  ctx.fillText(morph < 0.5
+    ? 'PROPOSITION 1: Why single-seed greedy decoding fakes BOTH +6pp and -6pp (p = 0.0490!)'
+    : 'THE FIX: Multi-seed stochastic sampling (temp = 0.6) collapses random noise to EXACT ZERO',
+    146, 840);
+  ctx.font = `400 15.5px ${F_BODY}`;
+  ctx.fillStyle = C.ink2;
+  ctx.fillText(morph < 0.5
+    ? 'Tiny noise flips an early argmax token, randomly rerolling 2048-token timeouts (14/14 rescues) or breaking fragile paths.'
+    : 'Across all 5 models pooled at Q8_0 (N = 1,200), matched noise sits at +0.17 pp Clean-EOS (p = 0.931) & +0.08 pp STD (p = 1.000).',
+    146, 874);
+  ctx.font = `500 15.5px ${F_MONO}`;
+  ctx.fillStyle = C.muted;
+  ctx.fillText('E[ΔAcc_greedy] ≈ (N_trunc · p_div · p_escape − N_fragile · p_div · p_break) / N', 146, 908);
+  ctx.restore();
+  ctx.restore();
+
+  // RIGHT CARD: 2. The Final-Answer Echo Trap & Strict Clean-EOS Auditing
+  const rIn = seg(lt, 2.2, 3.2);
+  ctx.save();
+  ctx.globalAlpha = rIn;
+  drawCard(1134, 232, 698, 740, 20, 'rgba(245,158,11,0.38)');
+  ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+  ctx.font = `700 28px ${F_DISP}`;
+  ctx.fillStyle = C.ink;
+  ctx.fillText('2. The Final-Answer Echo Trap', 1168, 262);
+  ctx.font = `400 19px ${F_BODY}`;
+  ctx.fillStyle = C.muted;
+  ctx.fillText('High-dose BA-WSC (α = 0.70, Qwen3-0.6B BF16)', 1168, 300);
+
+  // Two animated comparison bars: Boxed vs Clean-EOS
+  const echoExpose = seg(lt, 4.8, 6.2, easeOutCubic);
+  const bx2 = 1168, bw2 = 630;
+  // Bar A: Standard \boxed{} grading
+  ctx.font = `600 18px ${F_BODY}`;
+  ctx.fillStyle = C.amberBright;
+  ctx.fillText('Standard \\boxed{} Grader (ILLUSION):', bx2, 360);
+  roundRect(bx2, 392, bw2, 42, 10);
+  ctx.fillStyle = 'rgba(255,255,255,0.06)'; ctx.fill();
+  roundRect(bx2, 392, bw2 * 0.88 * seg(lt, 3.2, 4.2), 42, 10);
+  ctx.fillStyle = C.amber; ctx.fill();
+  ctx.font = `700 20px ${F_MONO}`;
+  ctx.fillStyle = '#050812';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('44.0%  (+8.7 pp, p = 0.0294, ΔPPL = -0.022)', bx2 + 16, 413);
+
+  // Bar B: Strict Clean-EOS grading
+  ctx.textBaseline = 'top';
+  ctx.font = `600 18px ${F_BODY}`;
+  ctx.fillStyle = C.redBright;
+  ctx.fillText('Strict Clean-EOS Audit (REALITY):', bx2, 464);
+  roundRect(bx2, 496, bw2, 42, 10);
+  ctx.fillStyle = 'rgba(255,255,255,0.06)'; ctx.fill();
+  roundRect(bx2, 496, bw2 * 0.64 * echoExpose, 42, 10);
+  ctx.fillStyle = C.red; ctx.fill();
+  if (echoExpose > 0.3) {
+    ctx.font = `700 17.5px ${F_MONO}`;
+    ctx.fillStyle = '#FFFFFF';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('32.0%  (worse than random, p = 0.011)', bx2 + 14, 517);
+  }
+
+  // Simulated raw transcript revealing echo loop
+  ctx.save();
+  ctx.globalAlpha = seg(lt, 5.2, 6.2) * rIn;
+  roundRect(bx2, 570, bw2, 174, 14);
+  ctx.fillStyle = 'rgba(5, 8, 18, 0.85)'; ctx.fill();
+  ctx.strokeStyle = 'rgba(239,68,68,0.4)'; ctx.lineWidth = 1.2; ctx.stroke();
+  ctx.font = `600 15.5px ${F_MONO}`;
+  ctx.textBaseline = 'top';
+  ctx.fillStyle = C.muted;
+  ctx.fillText('RAW TRANSCRIPT INSPECTION (loops 29 → 59, p = 0.0001):', bx2 + 18, 588);
+  ctx.fillStyle = C.emeraldBright;
+  ctx.fillText('</think> The final answer is \\boxed{42}.', bx2 + 18, 622);
+  ctx.fillStyle = C.redBright;
+  ctx.fillText('Therefore the answer is \\boxed{42}. Therefore \\boxed{42}', bx2 + 18, 654);
+  ctx.fillText('Therefore \\boxed{42}. Therefore \\boxed{42}... [TRUNCATED]', bx2 + 18, 684);
+  ctx.fillStyle = C.amberBright;
+  ctx.fillText('→ Circuit kept firing AFTER </think> closed!', bx2 + 18, 714);
+  ctx.restore();
+
+  // Definition 1 Strict Clean-EOS Box
+  ctx.save();
+  ctx.globalAlpha = seg(lt, 7.0, 8.2) * rIn;
+  roundRect(bx2, 774, bw2, 170, 14);
+  ctx.fillStyle = 'rgba(16,185,129,0.12)'; ctx.fill();
+  ctx.strokeStyle = 'rgba(52,211,153,0.42)'; ctx.lineWidth = 1.4; ctx.stroke();
+  ctx.font = `700 20px ${F_DISP}`;
+  ctx.fillStyle = C.emeraldBright;
+  ctx.textBaseline = 'top';
+  ctx.fillText('DEFINITION 1: STRICT CLEAN-EOS AUDITING', bx2 + 20, 794);
+  ctx.font = `600 17.5px ${F_MONO}`;
+  ctx.fillStyle = C.ink;
+  ctx.fillText('Correct(y) ∧ HasThinkClose(y) ∧ FinishReason == "stop"', bx2 + 20, 832);
+  ctx.font = `400 18px ${F_BODY}`;
+  ctx.fillStyle = C.ink2;
+  wrapText('Enforced across all 33,741 responses. Lowering dose to α = 0.25 restores 100% Clean-EOS alignment (or AND-gating W_up cuts post-think RMS to 0.0008).', bx2 + 20, 870, bw2 - 40, 26);
+  ctx.restore();
+  ctx.restore();
+}
+
+/* =========================================================================
+   ACT 4 (33 - 46s): UNIVERSAL 5-MODEL LATE-MLP ANATOMY & L16 33.5x SPIKE
+   ========================================================================= */
+function renderAct4(lt, t) {
+  drawBackground(t, 'rgba(59,130,246,0.18)', 'rgba(245,158,11,0.16)');
+  const ha = seg(lt, 0.0, 0.8);
+  drawSectionHeader(88, 92, 'DISCOVERY 02  ·  0.00e+00-DIFF GGUF→PYTORCH MECHANISTIC TRACER',
+    'Universal Late-MLP Surge Across 5 Models (0.6B → 8.2B, 4 Architectures)',
+    'Every model concentrates overthinking control in pre-readout MLPs — plus a sharp 33.5× mid-depth phase transition at L16 in Qwen3-8B.', ha);
+
+  // 3 top panels (0.6B, 0.8B, 1.5B) + 2 wider bottom panels (Llama-8B, Qwen3-8B)
+  const boxes = [
+    { x: 88,   y: 230, w: 562, h: 332 },
+    { x: 679,  y: 230, w: 562, h: 332 },
+    { x: 1270, y: 230, w: 562, h: 332 },
+    { x: 88,   y: 590, w: 856, h: 382 },
+    { x: 976,  y: 590, w: 856, h: 382 },
+  ];
+
+  ANATOMY.forEach((m, idx) => {
+    const b = boxes[idx];
+    const startT = 0.6 + idx * 0.95;
+    const cardA = seg(lt, startT, startT + 0.7);
+    const barGrow = seg(lt, startT + 0.35, startT + 2.2, easeOutCubic);
+    const isQwen8 = idx === 4;
+
+    ctx.save();
+    ctx.globalAlpha = cardA;
+    drawCard(b.x, b.y, b.w, b.h, 18, isQwen8 ? 'rgba(245,158,11,0.52)' : C.border);
+
+    // Header
+    ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+    ctx.font = `700 ${isQwen8 ? 24 : 22}px ${F_DISP}`;
+    ctx.fillStyle = isQwen8 ? C.amberBright : C.ink;
+    ctx.fillText(m.name, b.x + 24, b.y + 20);
+    ctx.font = `500 15.5px ${F_MONO}`;
+    ctx.fillStyle = C.muted;
+    ctx.fillText(m.sub, b.x + 24, b.y + 50);
+
+    // Target badge top right
+    ctx.textAlign = 'right';
+    ctx.font = `600 14.5px ${F_MONO}`;
+    ctx.fillStyle = C.blueBright;
+    ctx.fillText(`Targets: [${m.targets.join(', ')}]`, b.x + b.w - 24, b.y + 24);
+
+    // Plot area
+    const px = b.x + 26, py = b.y + 88, pw = b.w - 52, ph = b.h - 134;
+    const maxV = Math.max(...m.vals) * 1.12;
+    const minV = Math.min(0, ...m.vals) * 1.1;
+    const span = maxV - minV;
+    const yZero = py + (maxV / span) * ph;
+
+    // Baseline
+    ctx.strokeStyle = 'rgba(148,163,184,0.22)';
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(px, yZero); ctx.lineTo(px + pw, yZero); ctx.stroke();
+
+    const n = m.vals.length;
+    const step = pw / n;
+    const bw = Math.max(5, step * 0.7);
+    m.vals.forEach((v, li) => {
+      // Stagger left-to-right scan wave
+      const localP = clamp((barGrow * 1.35) - (li / n) * 0.35);
+      const val = v * easeOutCubic(localP);
+      const x = px + li * step + (step - bw) / 2;
+      const yVal = py + ((maxV - val) / span) * ph;
+      const y = Math.min(yVal, yZero);
+      const h = Math.max(1.5, Math.abs(yVal - yZero));
+
+      let fill = 'rgba(148,163,184,0.34)';
+      if (m.targets.includes(li)) fill = '#3B82F6';
+      else if (m.special.includes(li)) fill = '#F59E0B';
+      else if (li >= n - 8) fill = 'rgba(100,116,139,0.62)';
+
+      roundRect(x, y, bw, h, 2.5);
+      ctx.fillStyle = fill;
+      ctx.fill();
+
+      // Highlight glow on Qwen3-8B L16 spike!
+      if (isQwen8 && li === 16 && localP > 0.7) {
+        const pulse = 0.6 + 0.4 * Math.sin(t * 7.0);
+        drawGlow(x + bw / 2, y + 18, 56, `rgba(245,158,11,${0.32 * pulse})`);
+      }
+
+      const showTick = isQwen8
+        ? (li === 0 || li === 5 || li === 10 || li === 16 || li === 20 || li === 25 || li === 30)
+        : (li % (n > 28 ? 5 : 4) === 0);
+      if (showTick) {
+        ctx.font = `600 12.5px ${F_MONO}`;
+        ctx.fillStyle = (isQwen8 && li === 16) ? C.amberBright : C.dim;
+        ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+        ctx.fillText(`L${li}`, x + bw / 2, py + ph + 10);
+      }
+    });
+
+    // Special callout inside Qwen3-8B panel!
+    if (isQwen8 && lt > 6.8) {
+      const ca = seg(lt, 6.8, 7.8);
+      ctx.save();
+      ctx.globalAlpha = ca * cardA;
+      roundRect(b.x + 24, b.y + 94, 344, 72, 12);
+      ctx.fillStyle = 'rgba(245,158,11,0.16)'; ctx.fill();
+      ctx.strokeStyle = 'rgba(251,191,36,0.55)'; ctx.lineWidth = 1.4; ctx.stroke();
+      ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+      ctx.font = `700 15.5px ${F_MONO}`;
+      ctx.fillStyle = C.amberBright;
+      ctx.fillText('L16 PHASE TRANSITION: 33.5× LEAP!', b.x + 38, b.y + 106);
+      ctx.font = `500 13.8px ${F_BODY}`;
+      ctx.fillStyle = C.ink2;
+      ctx.fillText('0.58 → 19.49 in 1 layer · AUROC = 1.000 (L5–L35)', b.x + 38, b.y + 134);
+      ctx.restore();
+    }
+    ctx.restore();
+  });
+}
+
+/* =========================================================================
+   ACT 5 (46 - 60s): THREE CLOSED-FORM INVENTIONS (BLUEPRINT CARDS)
+   ========================================================================= */
+function renderAct5(lt, t) {
+  drawBackground(t, 'rgba(59,130,246,0.16)', 'rgba(16,185,129,0.18)');
+  const ha = seg(lt, 0.0, 0.8);
+  drawSectionHeader(88, 92, 'THE ARCHITECTURE  ·  CLOSED-FORM LINEAR ALGEBRA',
+    'Three Zero-Gradient Weight-Space Programming Inventions',
+    'Solved directly from ~60 calibration trajectories. Zero fine-tuning, zero extra parameters, zero runtime overhead.', ha);
+
+  const cards = [
+    {
+      num: 'INVENTION 01',
+      title: 'Virtual Constant-1 Bias (b*)',
+      accent: C.cyan,
+      accentBg: 'rgba(6,182,212,0.13)',
+      accentBr: 'rgba(6,182,212,0.45)',
+      eq: 'b* = (X_presᵀ X_pres + λI)⁻¹ X_presᵀ 1',
+      stat: 'std(b*ᵀx) = 0.011–0.019 on Llama-8B!',
+      desc: 'Modern SwiGLU MLPs have zero bias vectors. Post-RMSNorm hidden states share tight anisotropic geometry so b*ᵀx ≈ 1 everywhere — unlocking exact affine IF (uᵀx > τ) thresholds with zero architecture changes.',
+      t0: 0.6,
+    },
+    {
+      num: 'INVENTION 02',
+      title: 'Null-Space Oblique Surgery',
+      accent: C.blueBright,
+      accentBg: 'rgba(59,130,246,0.13)',
+      accentBr: 'rgba(96,165,250,0.48)',
+      eq: 'ΔW_down = α · (μ_resolve − μ_path) · d_⊥ᵀ',
+      stat: '10× lower PPL cost · #1 on 4/5 models',
+      desc: 'Projects detector d orthogonal to the top-64 preservation subspace (normal text + exact copy), then steers stalled reasoning straight toward </think> closure — cutting wall time 20%–30%.',
+      t0: 4.2,
+    },
+    {
+      num: 'INVENTION 03',
+      title: 'Dormant-SwiGLU Compilation',
+      accent: C.emeraldBright,
+      accentBg: 'rgba(16,185,129,0.13)',
+      accentBr: 'rgba(52,211,153,0.48)',
+      eq: 'W_gate = γ(u − τb*),  W_up = ηb*,  k ∈ {32..256}',
+      stat: '1.79% of Llama-8B FFN · ΔPPL ≤ 0!',
+      desc: 'Compiles a nonlinear SiLU IF-THEN circuit into the k lowest-RMS dormant neurons. SiLU suppresses normal tokens exponentially, delivering strictly negative ΔPPL on Qwen3-8B and surviving 3-bit quantization.',
+      t0: 7.8,
+    },
+  ];
+
+  const cw = 556, gap = 38, sx = 88, cy = 240, ch = 730;
+  cards.forEach((cd, i) => {
+    const a = seg(lt, cd.t0, cd.t0 + 1.0, easeOutCubic);
+    const x = sx + i * (cw + gap);
+    ctx.save();
+    ctx.globalAlpha = a;
+    ctx.translate(0, (1 - a) * 30);
+    drawCard(x, cy, cw, ch, 22, cd.accentBr);
+
+    // Top glow strip
+    const lg = ctx.createLinearGradient(x, cy, x + cw, cy);
+    lg.addColorStop(0, cd.accent); lg.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = lg;
+    roundRect(x, cy, cw, 5, 3); ctx.fill();
+
+    drawPill(x + 28, cy + 28, cd.num, cd.accent, cd.accentBg, cd.accentBr);
+
+    ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+    ctx.font = `700 30px ${F_DISP}`;
+    ctx.fillStyle = C.ink;
+    ctx.fillText(cd.title, x + 28, cy + 82);
+
+    // Custom animated mini-diagram box inside each card!
+    const dx = x + 28, dy = cy + 136, dw = cw - 56, dh = 230;
+    roundRect(dx, dy, dw, dh, 14);
+    ctx.fillStyle = 'rgba(5, 8, 18, 0.82)'; ctx.fill();
+    ctx.strokeStyle = 'rgba(148,163,184,0.14)'; ctx.lineWidth = 1; ctx.stroke();
+
+    const diagP = seg(lt, cd.t0 + 0.4, cd.t0 + 2.4, easeOutCubic);
+    if (i === 0) {
+      // Diagram 1: Sphere of post-RMSNorm activations projecting cleanly onto constant plane b*·x = 1
+      const ox = dx + 130, oy = dy + 122, rad = 76;
+      ctx.strokeStyle = 'rgba(148,163,184,0.28)'; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.arc(ox, oy, rad, 0, Math.PI * 2); ctx.stroke();
+      // Constant plane x = ox + 58
+      const pxPlane = ox + 64;
+      ctx.strokeStyle = C.cyan; ctx.lineWidth = 2.5; ctx.setLineDash([6, 4]);
+      ctx.beginPath(); ctx.moveTo(pxPlane, dy + 28); ctx.lineTo(pxPlane, dy + dh - 28); ctx.stroke();
+      ctx.setLineDash([]);
+      // Vector b*
+      ctx.strokeStyle = C.cyan; ctx.lineWidth = 3.5;
+      ctx.beginPath(); ctx.moveTo(ox, oy); ctx.lineTo(ox + 64 * diagP, oy); ctx.stroke();
+      // Activation dots clustering near plane
+      for (let k = 0; k < 14; k++) {
+        const ang = -0.68 + (k / 13) * 1.36 + Math.sin(t * 2 + k) * 0.04;
+        const px2 = ox + Math.cos(ang) * rad;
+        const py2 = oy + Math.sin(ang) * rad;
+        ctx.fillStyle = k % 3 === 0 ? C.emeraldBright : C.blueBright;
+        ctx.beginPath(); ctx.arc(px2, py2, 4.5, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.font = `600 16px ${F_MONO}`;
+      ctx.fillStyle = C.cyan;
+      ctx.fillText('b*ᵀ x ≈ 1.00', dx + 245, dy + 56);
+      ctx.fillStyle = C.ink2;
+      ctx.font = `500 15px ${F_MONO}`;
+      ctx.fillText('w_gate = γ(u − τ b*)', dx + 245, dy + 94);
+      ctx.fillStyle = C.emeraldBright;
+      ctx.fillText('≈ γ(uᵀx − τ)', dx + 245, dy + 126);
+      ctx.fillStyle = C.muted;
+      ctx.fillText('47×–52× selectivity!', dx + 245, dy + 164);
+    } else if (i === 1) {
+      // Diagram 2: Preservation subspace plane + orthogonal P_perp detector -> resolve arrow
+      ctx.save();
+      // Preservation plane
+      ctx.fillStyle = 'rgba(148,163,184,0.12)';
+      ctx.beginPath();
+      ctx.moveTo(dx + 38, dy + 172); ctx.lineTo(dx + 225, dy + 132);
+      ctx.lineTo(dx + 320, dy + 184); ctx.lineTo(dx + 128, dy + 212); ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(148,163,184,0.35)'; ctx.lineWidth = 1.4; ctx.stroke();
+      ctx.font = `600 14px ${F_MONO}`; ctx.fillStyle = C.muted;
+      ctx.fillText('Preservation V_64 (Δ=0)', dx + 56, dy + 188);
+
+      // Orthogonal detector arrow straight up
+      const ox = dx + 178, oy = dy + 166;
+      const tipY = oy - 118 * diagP;
+      ctx.strokeStyle = C.blueBright; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.moveTo(ox, oy); ctx.lineTo(ox, tipY); ctx.stroke();
+      // Right-angle square
+      ctx.strokeStyle = C.blueBright; ctx.lineWidth = 1.5;
+      ctx.strokeRect(ox, oy - 14, 14, 14);
+      // Curved resolve push to </think>
+      ctx.strokeStyle = C.emeraldBright; ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.moveTo(ox + 26, dy + 95);
+      ctx.quadraticCurveTo(dx + 300, dy + 54, dx + 372 * diagP + (1 - diagP) * (ox + 26), dy + 95);
+      ctx.stroke();
+      ctx.font = `700 15px ${F_MONO}`;
+      ctx.fillStyle = C.blueBright; ctx.fillText('P_⊥ d (90°)', ox + 12, dy + 42);
+      ctx.fillStyle = C.emeraldBright; ctx.fillText('→ </think>', dx + 345, dy + 108);
+      ctx.fillStyle = C.ink2; ctx.font = `500 14.5px ${F_MONO}`;
+      ctx.fillText('v_resolve = μ_R − μ_P', dx + 275, dy + 148);
+      ctx.restore();
+    } else {
+      // Diagram 3: SwiGLU threshold gate SiLU(u·x - tau) staying flat zero on normal tokens and firing sharply on loops
+      const gx = dx + 38, gy = dy + 186, gw = 420, gh = 136;
+      ctx.strokeStyle = 'rgba(148,163,184,0.25)'; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.moveTo(gx, gy); ctx.lineTo(gx + gw, gy); ctx.stroke();
+      // Threshold line tau
+      const tx = gx + gw * 0.56;
+      ctx.strokeStyle = C.amberBright; ctx.lineWidth = 1.8; ctx.setLineDash([5, 4]);
+      ctx.beginPath(); ctx.moveTo(tx, dy + 32); ctx.lineTo(tx, gy); ctx.stroke();
+      ctx.setLineDash([]);
+      // SiLU curve
+      ctx.strokeStyle = C.emeraldBright; ctx.lineWidth = 4;
+      ctx.beginPath();
+      const steps = 60;
+      for (let s = 0; s <= steps * diagP; s++) {
+        const u = (s / steps) * 10 - 5.6; // centered near threshold
+        const sig = 1 / (1 + Math.exp(-u * 1.4));
+        const val = Math.max(0, u * sig);
+        const px2 = gx + (s / steps) * gw;
+        const py2 = gy - (val / 4.6) * gh;
+        if (s === 0) ctx.moveTo(px2, py2); else ctx.lineTo(px2, py2);
+      }
+      ctx.stroke();
+      ctx.font = `600 13.5px ${F_MONO}`;
+      ctx.fillStyle = C.muted; ctx.fillText('Normal tokens: SILENT (0)', gx + 8, gy - 26);
+      ctx.fillStyle = C.amberBright; ctx.fillText('τ (q=0.95)', tx - 38, dy + 14);
+      ctx.fillStyle = C.emeraldBright; ctx.fillText('Loop → FIRE!', tx + 14, dy + 42);
+    }
+
+    // Equation box
+    roundRect(dx, cy + 388, dw, 54, 12);
+    ctx.fillStyle = cd.accentBg; ctx.fill();
+    ctx.font = `600 16.5px ${F_MONO}`;
+    ctx.fillStyle = cd.accent;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(cd.eq, dx + dw / 2, cy + 415);
+
+    // Headline metric pill
+    ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+    ctx.font = `700 21px ${F_DISP}`;
+    ctx.fillStyle = C.ink;
+    ctx.fillText(cd.stat, dx, cy + 464);
+
+    // Clear explanation paragraph
+    ctx.font = `400 19px ${F_BODY}`;
+    ctx.fillStyle = C.ink2;
+    wrapText(cd.desc, dx, cy + 506, dw, 30);
+
+    ctx.restore();
+  });
+}
+
+/* =========================================================================
+   ACT 6 (60 - 76s): CROWN JEWEL — THEOREM 1, COROLLARY 1 & LIVE PERMUTATION!
+   ========================================================================= */
+function renderAct6(lt, t) {
+  drawBackground(t, 'rgba(16,185,129,0.20)', 'rgba(59,130,246,0.18)');
+  const ha = seg(lt, 0.0, 0.8);
+  drawSectionHeader(88, 92, 'THE CROWN JEWEL  ·  THEOREM 1 & GENERALIZED COROLLARY 1',
+    'Hardware-Aligned SwiGLU Embedding Across 8 Production Quantizers',
+    'Exact SwiGLU neuron permutation P packs edits into dedicated hardware quantization groups — 0.000000 FP diff, 0 extra bytes.', ha);
+
+  // Phases inside Act 6 (16s total):
+  // Phase A (0 - 5.2s): Scattered edit contaminates all 8 blocks in crimson
+  // Phase B (5.2 - 9.0s): Permutation P physically glides glowing tiles into Block 0 / Super-Block!
+  // Phase C (9.0 - 16.0s): Full 8-Quantizer Scoreboard locks in (GGUF 16,685x, Llama-8B 8,045x, AWQ/GPTQ 93,286x, NF4 20.1x PPL!)
+  const permT = seg(lt, 5.2, 8.2, easeInOutCubic);
+  const scoreT = seg(lt, 9.2, 10.6, easeOutCubic);
+
+  // LEFT HERO STAGE: Live 256-weight Quantization Super-Block Grid (8 sub-blocks x 32 weights)
+  drawCard(88, 232, 1054, 740, 22, permT > 0.6 ? 'rgba(52,211,153,0.48)' : 'rgba(239,68,68,0.42)');
+
+  // Status banner inside hero grid
+  const stTxt = permT < 0.15
+    ? 'BEFORE:  SCATTERED / DIFFUSE EDIT  →  MIXED BLOCK SCALES CORRUPT NEIGHBORS!'
+    : (permT < 0.92
+      ? 'APPLYING EXACT SwiGLU PERMUTATION  W_down·P,  Pᵀ·W_gate,  Pᵀ·W_up  (0.000000 FP DIFF)'
+      : 'AFTER:  HARDWARE-ALIGNED GROUP 0 (k = G)  →  0.000% UNEDITED WEIGHTS ALTERED!');
+  drawPill(120, 260, stTxt,
+    permT < 0.15 ? C.redBright : (permT < 0.92 ? C.amberBright : C.emeraldBright),
+    permT < 0.15 ? 'rgba(239,68,68,0.16)' : (permT < 0.92 ? 'rgba(245,158,11,0.16)' : 'rgba(16,185,129,0.16)'),
+    permT < 0.15 ? 'rgba(239,68,68,0.45)' : (permT < 0.92 ? 'rgba(245,158,11,0.45)' : 'rgba(52,211,153,0.5)'));
+
+  // Draw 8 hardware quantization groups (each 4 rows x 8 cols = 32 weights) arranged in 4x2 grid
+  const gx0 = 120, gy0 = 326, bw = 232, bh = 216, gGapX = 20, gGapY = 26;
+  // Deterministic 32 scattered slots across the 8 blocks that will glide cleanly into Block 0!
+  const scatteredSlots = [
+    [0,3],[0,11],[0,21],[0,29],
+    [1,2],[1,14],[1,19],[1,27],
+    [2,5],[2,12],[2,23],[2,30],
+    [3,1],[3,9],[3,18],[3,26],
+    [4,4],[4,15],[4,22],[4,28],
+    [5,6],[5,13],[5,20],[5,31],
+    [6,0],[6,10],[6,17],[6,25],
+    [7,7],[7,16],[7,24],[7,29],
+  ];
+  const cellPos = (blk, idx) => {
+    const colB = blk % 4, rowB = Math.floor(blk / 4);
+    const bx = gx0 + colB * (bw + gGapX);
+    const by = gy0 + rowB * (bh + gGapY);
+    const c = idx % 8, r = Math.floor(idx / 8);
+    return { x: bx + 16 + c * 25.5, y: by + 56 + r * 35 };
+  };
+
+  // Draw block containers & neighbor tiles
+  for (let b = 0; b < 8; b++) {
+    const colB = b % 4, rowB = Math.floor(b / 4);
+    const bx = gx0 + colB * (bw + gGapX);
+    const by = gy0 + rowB * (bh + gGapY);
+    const isDedicated = (b === 0 && permT > 0.7);
+    const isClean = (b > 0 && permT > 0.78);
+    const isContam = (permT < 0.65);
+
+    const brCol = isDedicated ? 'rgba(52,211,153,0.75)' : (isClean ? 'rgba(96,165,250,0.35)' : 'rgba(239,68,68,0.45)');
+    const bgCol = isDedicated ? 'rgba(16,185,129,0.14)' : (isClean ? 'rgba(15,23,42,0.85)' : 'rgba(239,68,68,0.08)');
+    roundRect(bx, by, bw, bh, 14);
+    ctx.fillStyle = bgCol; ctx.fill();
+    ctx.strokeStyle = brCol; ctx.lineWidth = isDedicated ? 2.2 : 1.3; ctx.stroke();
+
+    ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+    ctx.font = `700 13.5px ${F_MONO}`;
+    ctx.fillStyle = isDedicated ? C.emeraldBright : (isClean ? C.ink2 : C.redBright);
+    ctx.fillText(`GRP ${b} (32w)`, bx + 14, by + 14);
+    ctx.textAlign = 'right';
+    ctx.font = `600 12.5px ${F_MONO}`;
+    ctx.fillStyle = isDedicated ? C.emeraldBright : (isClean ? C.blueBright : C.redBright);
+    ctx.fillText(isDedicated ? 'EXACT ±q_max' : (isClean ? 'IDENTICAL' : 'DRIFT'), bx + bw - 14, by + 14);
+
+    // Draw background neighbor cells
+    for (let j = 0; j < 32; j++) {
+      const p = cellPos(b, j);
+      const pulse = 0.65 + 0.35 * Math.sin(t * 5.0 + b * 0.9 + j * 0.25);
+      roundRect(p.x, p.y, 19, 25, 4);
+      if (isClean) {
+        ctx.fillStyle = 'rgba(100,116,139,0.32)';
+      } else if (isDedicated) {
+        ctx.fillStyle = 'rgba(16,185,129,0.22)';
+      } else {
+        ctx.fillStyle = `rgba(239,68,68,${(0.18 + 0.16 * pulse) * (1 - permT * 0.85)})`;
+      }
+      ctx.fill();
+    }
+  }
+
+  // Draw the 32 animated edited dormant neuron tiles flying from scattered slots -> contiguous Group 0!
+  scatteredSlots.forEach(([srcB, srcJ], k) => {
+    const p0 = cellPos(srcB, srcJ);
+    const p1 = cellPos(0, k);
+    // Stagger each tile slightly for silky wave motion
+    const localP = easeInOutCubic(clamp((permT * 1.25) - (k / 32) * 0.25));
+    const arcY = -Math.sin(localP * Math.PI) * (42 + (k % 5) * 14);
+    const x = lerp(p0.x, p1.x, localP);
+    const y = lerp(p0.y, p1.y, localP) + arcY;
+
+    ctx.save();
+    roundRect(x, y, 19, 25, 4);
+    ctx.fillStyle = localP < 0.35 ? '#F59E0B' : '#10B981';
+    ctx.fill();
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.lineWidth = localP > 0.05 && localP < 0.95 ? 1.4 : 0.8;
+    ctx.stroke();
+    ctx.restore();
+  });
+
+  // Live telemetry gauges under the 256-weight grid
+  const cosVal = lerp(0.379, 0.9974, permT);
+  const colVal = permT < 0.85 ? lerp(2.257, 0.08, permT) : lerp(0.08, 0.000018, (permT - 0.85) / 0.15);
+  const chgPct = lerp(75.5, 0.0, permT);
+  const gauges = [
+    { lbl: 'EDIT COSINE SURVIVAL', val: cosVal.toFixed(4), good: permT > 0.65 },
+    { lbl: 'COLLATERAL / SIGNAL', val: colVal < 0.001 ? colVal.toFixed(6) : colVal.toFixed(3), good: permT > 0.65 },
+    { lbl: 'UNEDITED WEIGHTS ALTERED', val: `${chgPct.toFixed(2)}%`, good: permT > 0.65 },
+  ];
+  gauges.forEach((gg, i) => {
+    const x = 120 + i * 336, y = 808;
+    roundRect(x, y, 316, 128, 14);
+    ctx.fillStyle = 'rgba(5,8,18,0.82)'; ctx.fill();
+    ctx.strokeStyle = gg.good ? 'rgba(52,211,153,0.45)' : 'rgba(239,68,68,0.42)';
+    ctx.lineWidth = 1.4; ctx.stroke();
+    ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+    ctx.font = `600 14.5px ${F_MONO}`;
+    ctx.fillStyle = C.muted;
+    ctx.fillText(gg.lbl, x + 20, y + 20);
+    ctx.font = `700 42px ${F_DISP}`;
+    ctx.fillStyle = gg.good ? C.emeraldBright : C.redBright;
+    ctx.fillText(gg.val, x + 20, y + 54);
+  });
+
+  // RIGHT PANEL: 8-QUANTIZER UNIVERSAL SCOREBOARD (GGUF + AWQ/GPTQ + Live PyTorch CUDA NF4!)
+  drawCard(1174, 232, 658, 740, 22, scoreT > 0.2 ? 'rgba(52,211,153,0.52)' : C.border);
+  ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+  ctx.font = `700 26px ${F_DISP}`;
+  ctx.fillStyle = C.ink;
+  ctx.fillText('Verified Across 8 Quantizers', 1206, 260);
+  ctx.font = `400 18px ${F_BODY}`;
+  ctx.fillStyle = C.muted;
+  ctx.fillText('Llama-8B (4,096 × 14,336) & 0.6B–1.5B real binaries', 1206, 294);
+
+  const rows = [
+    { q: 'AWQ/GPTQ INT3 (G=128)', big: '93,286×', sub: 'cos 0.977 · 0.000% altered (10,637× k=64→128)', col: C.emeraldBright, at: 8.8 },
+    { q: 'Sym-INT4 / AWQ INT4 (G=128)', big: '60,737×–72,208×', sub: 'cos 0.995 · col 0.000018 · 0.000% altered', col: C.emeraldBright, at: 9.4 },
+    { q: 'GGUF Q4_0 / Q3_K (0.6B–1.5B)', big: '4,514×–16,685×', sub: 'Real llama-quantize · cos 0.996–0.99984', col: C.blueBright, at: 10.0 },
+    { q: 'GGUF Q3_K_M (Llama-8B k=256)', big: '8,045× / 1,319×', sub: 'cos 0.9974 · 0.000% altered · only 1.79% FFN', col: C.blueBright, at: 10.6 },
+    { q: 'Live PyTorch CUDA BnB NF4', big: '20.1× CLEANER PPL', sub: '+0.0445 vs +0.8953 oblique · 1,000 resp, 0 err', col: C.amberBright, at: 11.2 },
+  ];
+
+  rows.forEach((r, idx) => {
+    const ra = seg(lt, r.at, r.at + 0.8, easeOutCubic);
+    const ry = 342 + idx * 106;
+    ctx.save();
+    ctx.globalAlpha = Math.max(0.18, ra);
+    ctx.translate((1 - ra) * 28, 0);
+    roundRect(1206, ry, 594, 92, 14);
+    ctx.fillStyle = ra > 0.5 ? 'rgba(15, 23, 42, 0.92)' : 'rgba(15, 23, 42, 0.4)';
+    ctx.fill();
+    ctx.strokeStyle = ra > 0.5 ? r.col + '66' : 'rgba(148,163,184,0.12)';
+    ctx.lineWidth = 1.4; ctx.stroke();
+
+    ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+    ctx.font = `600 16px ${F_MONO}`;
+    ctx.fillStyle = C.ink;
+    ctx.fillText(r.q, 1226, ry + 15);
+    ctx.textAlign = 'right';
+    ctx.font = `700 24px ${F_DISP}`;
+    ctx.fillStyle = r.col;
+    ctx.fillText(r.big, 1782, ry + 12);
+    ctx.textAlign = 'left';
+    ctx.font = `400 14.5px ${F_MONO}`;
+    ctx.fillStyle = C.muted;
+    ctx.fillText(r.sub, 1226, ry + 54);
+    ctx.restore();
+  });
+
+  // Generalized Corollary 1 Double Quantization discovery callout
+  const dqA = seg(lt, 12.2, 13.4);
+  ctx.save();
+  ctx.globalAlpha = dqA;
+  roundRect(1206, 876, 594, 72, 12);
+  ctx.fillStyle = 'rgba(245,158,11,0.12)'; ctx.fill();
+  ctx.strokeStyle = 'rgba(245,158,11,0.42)'; ctx.lineWidth = 1.2; ctx.stroke();
+  ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+  ctx.font = `700 15px ${F_MONO}`;
+  ctx.fillStyle = C.amberBright;
+  ctx.fillText('NEW DISCOVERY: BnB DOUBLE QUANTIZATION COUPLING', 1224, 888);
+  ctx.font = `400 14.2px ${F_BODY}`;
+  ctx.fillStyle = C.ink2;
+  ctx.fillText('Level-2 bundles 256 scales (S₂ = 16,384 > d_ff), creating a floor halved at k=256.', 1224, 916);
+  ctx.restore();
+}
+
+/* =========================================================================
+   ACT 7 (76 - 89s): 5-MODEL CAUSAL PROOF (N=1,200) & ZERO-SHOT TRANSFER
+   ========================================================================= */
+function renderAct7(lt, t) {
+  drawBackground(t, 'rgba(59,130,246,0.22)', 'rgba(16,185,129,0.20)');
+  const ha = seg(lt, 0.0, 0.8);
+  drawSectionHeader(88, 92, 'CONFIRMATORY EVIDENCE  ·  5 MODELS · 4 ARCHITECTURES · STOCHASTIC temp = 0.6',
+    'Genuine Zero-Gradient Gains From 0.6B to 8.2B — Plus Zero-Shot Science',
+    '100,000-iteration problem-clustered permutation audits across N = 1,200 Q8_0 and N = 2,550 all-precision rollouts.', ha);
+
+  // LEFT HERO CHART: 5-Model Q8_0 Delta Clean-EOS vs Baseline + Pooled N=1,200
+  drawCard(88, 232, 1086, 740, 22, 'rgba(96,165,250,0.42)');
+  ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+  ctx.font = `700 26px ${F_DISP}`;
+  ctx.fillStyle = C.ink;
+  ctx.fillText('Held-Out MATH-500 Strict Clean-EOS Gain vs. Baseline (Q8_0)', 122, 260);
+  ctx.font = `500 17px ${F_MONO}`;
+  ctx.fillStyle = C.muted;
+  ctx.fillText('Red = Matched Random Noise   ·   Green = BA-WSC (0/Neg ΔPPL)   ·   Blue = Oblique Surgery', 122, 296);
+
+  const models = [
+    { name: 'Qwen3\n0.6B',      rnd: -0.33, ba: 3.00, obl: 5.67, sig: '*' },
+    { name: 'Qwen3.5\n0.8B',    rnd: 1.33,  ba: 1.33, obl: 6.00, sig: '**' },
+    { name: 'DeepSeek\n1.5B',   rnd: -2.67, ba: 4.00, obl: 6.67, sig: 'vsR*' },
+    { name: 'Llama-3.1\n8.0B',  rnd: 2.67,  ba: 3.67, obl: 2.33, sig: 'BA#1' },
+    { name: 'Qwen3\n8.2B',      rnd: -1.00, ba: 6.33, obl: 7.67, sig: '***' },
+    { name: '5-MODEL\nPOOLED',  rnd: 0.17,  ba: 3.92, obl: 5.50, sig: 'p=7.2e-7', pooled: true },
+  ];
+
+  const px = 152, py = 362, pw = 980, ph = 390;
+  const yZero = py + ph * 0.76; // +10pp top, -3.2pp bottom
+  const pxPerPP = ph / 13.5;
+
+  [-2, 0, 2, 4, 6, 8].forEach(v => {
+    const y = yZero - v * pxPerPP;
+    ctx.strokeStyle = v === 0 ? 'rgba(248,250,252,0.5)' : 'rgba(148,163,184,0.12)';
+    ctx.lineWidth = v === 0 ? 1.8 : 1;
+    ctx.beginPath(); ctx.moveTo(px, y); ctx.lineTo(px + pw, y); ctx.stroke();
+    ctx.font = `500 15px ${F_MONO}`;
+    ctx.fillStyle = v === 0 ? C.ink : C.dim;
+    ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+    ctx.fillText(`${v > 0 ? '+' : ''}${v}pp`, px - 12, y);
+  });
+
+  const grpW = pw / models.length;
+  models.forEach((m, i) => {
+    const grow = seg(lt, 0.9 + i * 0.42, 2.3 + i * 0.42, easeOutBack);
+    const gx = px + i * grpW;
+    if (m.pooled) {
+      roundRect(gx + 6, py - 10, grpW - 12, ph + 86, 14);
+      ctx.fillStyle = 'rgba(59,130,246,0.10)'; ctx.fill();
+      ctx.strokeStyle = 'rgba(96,165,250,0.45)'; ctx.lineWidth = 1.5; ctx.stroke();
+    }
+    const vals = [
+      { v: m.rnd, col: '#EF4444' },
+      { v: m.ba,  col: '#10B981' },
+      { v: m.obl, col: '#3B82F6' },
+    ];
+    const bw = 34, gap = 7;
+    const xStart = gx + (grpW - (bw * 3 + gap * 2)) / 2;
+    vals.forEach((b, bi) => {
+      const val = b.v * grow;
+      const x = xStart + bi * (bw + gap);
+      const yTop = val >= 0 ? yZero - val * pxPerPP : yZero;
+      const bh = Math.max(2.5, Math.abs(val) * pxPerPP);
+      roundRect(x, yTop, bw, bh, 5);
+      ctx.fillStyle = b.col; ctx.fill();
+
+      if (grow > 0.85 && (bi > 0 || m.pooled)) {
+        ctx.font = `700 13.5px ${F_MONO}`;
+        ctx.fillStyle = b.col === '#EF4444' ? C.redBright : (b.col === '#10B981' ? C.emeraldBright : C.blueBright);
+        ctx.textAlign = 'center';
+        ctx.textBaseline = val >= 0 ? 'bottom' : 'top';
+        ctx.fillText(`${b.v > 0 ? '+' : ''}${b.v.toFixed(1)}`, x + bw / 2, val >= 0 ? yTop - 5 : yTop + bh + 5);
+      }
+    });
+
+    // Model label
+    const parts = m.name.split('\n');
+    ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+    ctx.font = `700 16px ${F_BODY}`;
+    ctx.fillStyle = m.pooled ? C.blueBright : C.ink;
+    ctx.fillText(parts[0], gx + grpW / 2, py + ph + 14);
+    ctx.font = `600 14.5px ${F_MONO}`;
+    ctx.fillStyle = m.pooled ? C.emeraldBright : C.muted;
+    ctx.fillText(parts[1], gx + grpW / 2, py + ph + 36);
+  });
+
+  // Grand Meta-Analysis summary banner
+  const mA = seg(lt, 4.2, 5.4);
+  ctx.save();
+  ctx.globalAlpha = mA;
+  roundRect(122, 836, 1018, 106, 14);
+  ctx.fillStyle = 'rgba(16,185,129,0.12)'; ctx.fill();
+  ctx.strokeStyle = 'rgba(52,211,153,0.45)'; ctx.lineWidth = 1.4; ctx.stroke();
+  ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+  ctx.font = `700 19px ${F_DISP}`;
+  ctx.fillStyle = C.emeraldBright;
+  ctx.fillText('POOLED 5-MODEL META-ANALYSIS (M = 750 UNIQUE CLUSTERS):', 146, 852);
+  ctx.font = `600 15.5px ${F_MONO}`;
+  ctx.fillStyle = C.ink;
+  ctx.fillText('Q8_0 (N=1,200): Oblique +5.50pp (p=7.2e-7, cl<1e-4) · BA-WSC +3.92pp (p=.00051) · Rand +0.17pp (p=.93)', 146, 884);
+  ctx.fillStyle = C.blueBright;
+  ctx.fillText('All Precisions (N=2,550): Oblique +4.86pp (p = 3.75×10⁻¹⁰)  ·  BA-WSC +3.84pp (p = 6.50×10⁻⁷)', 146, 912);
+  ctx.restore();
+
+  // RIGHT TOP CARD: Qwen3-8B Crown Causal Proof (Negative ΔPPL!)
+  const r1 = seg(lt, 5.2, 6.4);
+  ctx.save();
+  ctx.globalAlpha = r1;
+  ctx.translate((1 - r1) * 26, 0);
+  drawCard(1206, 232, 626, 372, 22, 'rgba(52,211,153,0.52)');
+  drawPill(1234, 258, '8.19B NATIVE-RL QWEN3-8B · 3 OF 36 LAYERS', C.emeraldBright, 'rgba(16,185,129,0.14)', 'rgba(52,211,153,0.45)');
+  ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+  ctx.font = `700 30px ${F_DISP}`;
+  ctx.fillStyle = C.ink;
+  ctx.fillText('Strongest Single-Model Proof', 1234, 308);
+
+  const qStats = [
+    { k: 'Oblique vs Random (Q8_0, N=300)', v: '+8.67 pp  (cl_p = 0.00015)', c: C.blueBright },
+    { k: 'BA-WSC k=256 vs Random (N=300)', v: '+7.33 pp  (cl_p = 0.00305)', c: C.emeraldBright },
+    { k: 'All 3 Precisions (N=600)', v: 'Obl +8.67 pp (p = 5.3×10⁻⁹)', c: C.blueBright },
+    { k: 'BA-WSC WikiText-2 ΔPPL', v: '-0.030 · -0.024 · -0.007  (BETTER!)', c: C.emeraldBright },
+    { k: 'Copy-90 Safety Retention', v: '0.0 pp loss across all 13 arms', c: C.ink },
+  ];
+  qStats.forEach((s, idx) => {
+    const sy = 362 + idx * 44;
+    ctx.font = `500 16.5px ${F_BODY}`; ctx.fillStyle = C.muted;
+    ctx.fillText(s.k, 1234, sy);
+    ctx.font = `700 17px ${F_MONO}`; ctx.fillStyle = s.c;
+    ctx.textAlign = 'right'; ctx.fillText(s.v, 1804, sy);
+    ctx.textAlign = 'left';
+  });
+  ctx.restore();
+
+  // RIGHT BOTTOM CARD: Zero-Shot Science Transfer (ARC-Challenge-100 +15 pp!)
+  const r2 = seg(lt, 7.2, 8.4);
+  ctx.save();
+  ctx.globalAlpha = r2;
+  ctx.translate((1 - r2) * 26, 0);
+  drawCard(1206, 630, 626, 342, 22, 'rgba(96,165,250,0.48)');
+  drawPill(1234, 656, 'ZERO-SHOT DOMAIN GENERALIZATION', C.blueBright, 'rgba(59,130,246,0.14)', 'rgba(96,165,250,0.45)');
+  ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+  ctx.font = `700 28px ${F_DISP}`;
+  ctx.fillStyle = C.ink;
+  ctx.fillText('Zero Science Data → +15 pp Science', 1234, 704);
+  ctx.font = `400 18.5px ${F_BODY}`;
+  ctx.fillStyle = C.ink2;
+  wrapText('Calibrated purely on math + text, frozen edits transfer zero-shot to ARC-Challenge-100 and cut wall-clock latency 20%–30%.', 1234, 746, 570, 27);
+
+  // Mini transfer badges
+  const tr = [
+    { t: 'ARC-100 Science', v: '56% → 71%', s: '+15pp · p=0.0003', c: C.blueBright },
+    { t: 'GSM8K-100 OOD', v: '71% → 80%', s: '-30% wall time', c: C.emeraldBright },
+    { t: 'Llama-8B Pooled', v: 'N = 590', s: 'BA-WSC p=0.0298', c: C.cyan },
+  ];
+  tr.forEach((b, i) => {
+    const bx = 1234 + i * 194, by = 824;
+    roundRect(bx, by, 182, 118, 14);
+    ctx.fillStyle = 'rgba(5,8,18,0.82)'; ctx.fill();
+    ctx.strokeStyle = b.c + '55'; ctx.lineWidth = 1.2; ctx.stroke();
+    ctx.textAlign = 'center';
+    ctx.font = `600 14px ${F_MONO}`; ctx.fillStyle = C.muted;
+    ctx.fillText(b.t, bx + 91, by + 16);
+    ctx.font = `700 26px ${F_DISP}`; ctx.fillStyle = b.c;
+    ctx.fillText(b.v, bx + 91, by + 46);
+    ctx.font = `600 13.5px ${F_MONO}`; ctx.fillStyle = C.ink2;
+    ctx.fillText(b.s, bx + 91, by + 86);
+  });
+  ctx.restore();
+}
+
+/* =========================================================================
+   ACT 8 (89 - 100s): LOW-BIT BEHAVIORAL PROOFS + HONEST SCIENTIFIC BOUNDARIES
+   ========================================================================= */
+function renderAct8(lt, t) {
+  drawBackground(t, 'rgba(16,185,129,0.18)', 'rgba(245,158,11,0.16)');
+  const ha = seg(lt, 0.0, 0.8);
+  drawSectionHeader(88, 92, 'LIVE LOW-BIT DEPLOYMENT  ·  BEHAVIORAL PROOFS & HONEST LIMITS',
+    'Block Alignment Wins in Live 4-Bit & 3-Bit Reasoning',
+    'Three independent low-bit behavioral confirmations — paired transparently with every negative and boundary finding.', ha);
+
+  const panels = [
+    {
+      badge: 'POST-QUANTIZATION HEALING',
+      title: 'Qwen3-0.6B (20-Arm Matrix)',
+      col: C.amberBright,
+      br: 'rgba(245,158,11,0.45)',
+      big: '+68% REL.',
+      bigSub: 'at 3-bit Q3_K_M (#1, p = 0.0044)',
+      bullets: [
+        'Compiling directly on dequantized Q(W) beats FP-transfer at BOTH 4-bit & 3-bit.',
+        'Oblique heals 83% of the 4-bit cliff (23.3% → 33.3%, p = 0.0041).',
+        'PQ-BA-WSC beats prior WSP with 19× lower PPL penalty; no-op & random flat null.',
+      ],
+      t0: 0.6,
+    },
+    {
+      badge: 'REPLICATED DOUBLE CROSSOVER',
+      title: 'Qwen3.5-0.8B & DeepSeek-1.5B',
+      col: C.blueBright,
+      br: 'rgba(96,165,250,0.48)',
+      big: 'p = 0.00210',
+      bigSub: '2-Model Combined Fisher Crossover',
+      bullets: [
+        'Qwen3.5-0.8B (Q8→Q4): diffuse oblique collapses below base while BA-WSC surges to #1 (+15/150 swing, p = 0.00336).',
+        'DeepSeek-1.5B (Q8→Q4→Q3): BA-WSC holds flat +6 / +6 / +6 while oblique plunges +10 → +4 → -3 (p = 0.0663).',
+        'Direct behavioral proof of Theorem 1.',
+      ],
+      t0: 2.4,
+    },
+    {
+      badge: 'FIRST 8B COROLLARY 1 PROOF',
+      title: 'Llama-3.1-8B Q3_K_M (N = 440)',
+      col: C.emeraldBright,
+      br: 'rgba(52,211,153,0.52)',
+      big: '61.14% (#1)',
+      bigSub: 'Wins ALL 4 held-out suites (p = 0.0022)',
+      bullets: [
+        'Super-block bawsc256 (1.79% of FFN) beats sub-block k=32 by +8.0 pp MATH (p = 0.0357) & +5.7 pp pooled (p = 0.0022).',
+        'Beats permutation no-op_256 by +11.3 pp (p = 0.0076) on MATH-150.',
+        'Beats diffuse oblique pooled (p = 0.0245) at 4.3× lower PPL cost.',
+      ],
+      t0: 4.2,
+    },
+  ];
+
+  const pw = 556, gap = 38, sx = 88, py = 236, ph = 548;
+  panels.forEach((p, i) => {
+    const a = seg(lt, p.t0, p.t0 + 0.9, easeOutCubic);
+    const x = sx + i * (pw + gap);
+    ctx.save();
+    ctx.globalAlpha = a;
+    ctx.translate(0, (1 - a) * 28);
+    drawCard(x, py, pw, ph, 20, p.br);
+    drawPill(x + 26, py + 24, p.badge, p.col, 'rgba(255,255,255,0.05)', p.br);
+
+    ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+    ctx.font = `700 25px ${F_DISP}`;
+    ctx.fillStyle = C.ink;
+    ctx.fillText(p.title, x + 26, py + 74);
+
+    // Big hero metric box
+    roundRect(x + 26, py + 120, pw - 52, 114, 14);
+    ctx.fillStyle = 'rgba(5,8,18,0.82)'; ctx.fill();
+    ctx.strokeStyle = p.br; ctx.lineWidth = 1.2; ctx.stroke();
+    ctx.font = `700 48px ${F_DISP}`;
+    ctx.fillStyle = p.col;
+    ctx.fillText(p.big, x + 46, py + 134);
+    ctx.font = `600 16.5px ${F_MONO}`;
+    ctx.fillStyle = C.ink2;
+    ctx.fillText(p.bigSub, x + 46, py + 194);
+
+    // Bullets
+    let cy = py + 260;
+    ctx.font = `400 18px ${F_BODY}`;
+    p.bullets.forEach(b => {
+      ctx.fillStyle = p.col;
+      ctx.fillText('▸', x + 28, cy);
+      ctx.fillStyle = C.ink2;
+      cy = wrapText(b, x + 52, cy, pw - 82, 26) + 14;
+    });
+    ctx.restore();
+  });
+
+  // Bottom Honest Scientific Boundaries Card (crucial credibility!)
+  const hA = seg(lt, 6.2, 7.4);
+  ctx.save();
+  ctx.globalAlpha = hA;
+  ctx.translate(0, (1 - hA) * 20);
+  drawCard(88, 816, 1744, 162, 18, 'rgba(148,163,184,0.34)', 'rgba(15, 23, 42, 0.88)');
+  ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+  ctx.font = `700 19px ${F_MONO}`;
+  ctx.fillStyle = C.amberBright;
+  ctx.fillText('HONEST SCIENTIFIC BOUNDARIES & NEGATIVE RESULTS DISCLOSED UPFRONT', 120, 838);
+
+  ctx.font = `400 19px ${F_BODY}`;
+  ctx.fillStyle = C.ink2;
+  ctx.fillText('1. Qwen3-8B Q3_K_M Pareto Boundary: llama.cpp promotes ffn_down to Q4_K at 8B, so diffuse oblique kept accuracy (27.3% vs 21.3%) while BA-WSC won PPL (-0.007 vs +0.164).', 120, 874);
+  ctx.fillText('2. Live PyTorch CUDA NF4: decisive 20.1× cleaner PPL (+0.045 vs +0.895) & 0.995 tensor survival, while pairwise NF4 accuracy on N = 150 was statistically flat (p = 0.45–1.00).', 120, 906);
+  ctx.fillText('3. Retained Provenance: earlier negative pilot tracks (weightlab) remain untouched in git history; Llama-8B dev PPL gate constrained oblique to α = 0.15; Qwen3-8B OOD budget-capped.', 120, 938);
+  ctx.restore();
+}
+
+/* =========================================================================
+   ACT 9 (100 - 108s): LAUNCH OUTRO & CALL TO ACTION
+   ========================================================================= */
+function renderAct9(lt, t) {
+  drawBackground(t, 'rgba(59,130,246,0.24)', 'rgba(16,185,129,0.22)');
+
+  // Expanding luminous orbital ring behind title
+  const ringP = seg(lt, 0.0, 2.2, easeOutQuint);
+  ctx.save();
+  ctx.strokeStyle = `rgba(52, 211, 153, ${0.28 * ringP})`;
+  ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(W / 2, H / 2 - 40, 280 + ringP * 170, 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeStyle = `rgba(96, 165, 250, ${0.18 * ringP})`;
+  ctx.beginPath(); ctx.arc(W / 2, H / 2 - 40, 350 + ringP * 210, 0, Math.PI * 2); ctx.stroke();
+  ctx.restore();
+
+  // Title Lockup
+  const p1 = seg(lt, 0.2, 1.4, easeOutQuint);
+  ctx.save();
+  ctx.globalAlpha = p1;
+  ctx.translate(0, (1 - p1) * 28);
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.font = `600 19px ${F_MONO}`;
+  ctx.fillStyle = C.emeraldBright;
+  ctx.fillText('BOTH CAMERA-READY PAPERS · 9 FIGURES · CODE · RAW AUDITS · MIT LICENSE', W / 2, 186);
+
+  ctx.font = `700 84px ${F_DISP}`;
+  const tg = ctx.createLinearGradient(420, 240, 1500, 320);
+  tg.addColorStop(0, '#FFFFFF'); tg.addColorStop(0.6, '#DBEAFE'); tg.addColorStop(1, '#6EE7B7');
+  ctx.fillStyle = tg;
+  ctx.fillText('WEIGHT-SPACE PROGRAMMING', W / 2, 276);
+  ctx.restore();
+
+  // Two Companion Paper Cards
+  const p2 = seg(lt, 1.0, 2.2);
+  ctx.save();
+  ctx.globalAlpha = p2;
+  ctx.translate(0, (1 - p2) * 24);
+  const papers = [
+    {
+      x: 210, tag: 'COMPANION PAPER 1  ·  14 PAGES', col: C.blueBright, br: 'rgba(96,165,250,0.48)',
+      t1: 'The Greedy-Perturbation Illusion &',
+      t2: 'Zero-Gradient Control-Flow Compilation',
+      sub: '5 models (0.6B–8.2B) · N=1,200 p=7.2e-7 · Qwen3-8B L16 · ARC +15pp',
+    },
+    {
+      x: 990, tag: 'COMPANION PAPER 2  ·  11 PAGES', col: C.emeraldBright, br: 'rgba(52,211,153,0.48)',
+      t1: 'The Quantization Cliff & Universal',
+      t2: 'Hardware-Aligned BA-WSC Embedding',
+      sub: '8 quantizers · 93,286× AWQ/GPTQ · 20.1× NF4 PPL · 8B Cor. 1 p=0.0022',
+    },
+  ];
+  papers.forEach(pp => {
+    drawCard(pp.x, 368, 720, 214, 20, pp.br);
+    drawPill(pp.x + 28, 396, pp.tag, pp.col, 'rgba(255,255,255,0.05)', pp.br);
+    ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+    ctx.font = `700 28px ${F_DISP}`;
+    ctx.fillStyle = C.ink;
+    ctx.fillText(pp.t1, pp.x + 28, 448);
+    ctx.fillText(pp.t2, pp.x + 28, 484);
+    ctx.font = `500 15.5px ${F_MONO}`;
+    ctx.fillStyle = C.muted;
+    ctx.fillText(pp.sub, pp.x + 28, 536);
+  });
+  ctx.restore();
+
+  // Live 1-Command Verifier Terminal Bar
+  const p3 = seg(lt, 2.0, 3.2);
+  ctx.save();
+  ctx.globalAlpha = p3;
+  roundRect(210, 622, 1500, 108, 16);
+  ctx.fillStyle = 'rgba(5,8,18,0.92)'; ctx.fill();
+  ctx.strokeStyle = 'rgba(52,211,153,0.48)'; ctx.lineWidth = 1.6; ctx.stroke();
+  ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  ctx.font = `600 21px ${F_MONO}`;
+  ctx.fillStyle = C.muted; ctx.fillText('$', 246, 658);
+  ctx.fillStyle = C.ink; ctx.fillText('python scripts/wsp_verify_papers.py', 274, 658);
+  ctx.fillStyle = C.emeraldBright;
+  ctx.fillText('✓  ALL 72/72 PAPER CHECKS PASSED  ·  351 RUNS  ·  33,741 RESPONSES  ·  0 ERRORS', 246, 700);
+  ctx.restore();
+
+  // Author & Links Footer Lockup
+  const p4 = seg(lt, 2.8, 4.0);
+  ctx.save();
+  ctx.globalAlpha = p4;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.font = `700 32px ${F_DISP}`;
+  ctx.fillStyle = C.ink;
+  ctx.fillText('Aaryan Kakad  ·  Independent Machine Learning Researcher', W / 2, 816);
+
+  ctx.font = `600 26px ${F_MONO}`;
+  ctx.fillStyle = C.blueBright;
+  ctx.fillText('github.com/AKMessi/weight-space-programming', W / 2, 878);
+  ctx.fillStyle = C.emeraldBright;
+  ctx.fillText('akmessi.github.io/weight-space-programming', W / 2, 926);
+  ctx.restore();
+}
+
+/* =========================================================================
+   MASTER DETERMINISTIC FRAME RENDERER (60fps)
+   ========================================================================= */
+const RENDERERS = [renderAct1, renderAct2, renderAct3, renderAct4, renderAct5, renderAct6, renderAct7, renderAct8, renderAct9];
+
+window.renderFrame = function(t) {
+  let actIdx = ACT_META.length - 1;
+  for (let i = 0; i < ACT_META.length; i++) {
+    if (t >= ACT_META[i].t0 && t < ACT_META[i].t1) { actIdx = i; break; }
+  }
+  const m = ACT_META[actIdx];
+  const lt = t - m.t0;
+  const dur = m.t1 - m.t0;
+
+  ctx.save();
+  RENDERERS[actIdx](lt, t);
+  drawHUD(t, actIdx);
+
+  // Silky 0.42s fade-in / fade-out between acts (and 1.2s ending fade-out)
+  let fadeBlack = 0;
+  if (lt < 0.42) fadeBlack = 1 - easeOutCubic(lt / 0.42);
+  const tailFade = actIdx === ACT_META.length - 1 ? 1.1 : 0.36;
+  if (dur - lt < tailFade) fadeBlack = Math.max(fadeBlack, 1 - easeOutCubic((dur - lt) / tailFade));
+  if (fadeBlack > 0.001) {
+    ctx.fillStyle = `rgba(5, 8, 18, ${clamp(fadeBlack)})`;
+    ctx.fillRect(0, 0, W, H);
+  }
+  ctx.restore();
+};
+
+// Preview frame on load
+document.fonts.ready.then(() => { window.renderFrame(69.5); });
+</script>
+</body>
+</html>
