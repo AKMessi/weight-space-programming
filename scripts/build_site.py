@@ -23,7 +23,7 @@ def build() -> None:
         else:
             shutil.copy2(p, dst)
 
-    # 2. Copy both verified PDFs and all 8 300-DPI paper figures
+    # 2. Copy both verified PDFs and all 9 300-DPI paper figures
     papers_out = OUT / "papers"
     figs_out = papers_out / "figures"
     figs_out.mkdir(parents=True, exist_ok=True)

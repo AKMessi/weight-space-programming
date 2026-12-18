@@ -1,4 +1,4 @@
-/* All numbers below match immutable JSON audits in research/wsp/ and scripts/wsp_verify_papers.py */
+/* All numbers below match immutable JSON audits in research/wsp/ and scripts/wsp_verify_papers.py (5-Model, 8-Quantizer Dec 2026 Edition) */
 
 const HERO_DATA = {
   qwen3: {
@@ -8,10 +8,10 @@ const HERO_DATA = {
       maxPct: 48,
       bars: [
         { name: "Unedited baseline", pct: 35.0, detail: "105/300 · ΔPPL 0.000", cls: "is-base" },
-        { name: "Matched random noise", pct: 34.7, detail: "104/300 · p = 1.000", cls: "is-random" },
+        { name: "Matched random noise", pct: 34.7, detail: "104/300 · cl_p = 1.000", cls: "is-random" },
         { name: "Prior unconditional WSP", pct: 38.7, detail: "116/300 · ΔPPL +1.338", cls: "is-uncond" },
-        { name: "BA-WSC (Ours, 0 PPL)", pct: 38.0, detail: "114/300 · ΔPPL -0.018", cls: "is-bawsc", nameCls: "is-green" },
-        { name: "Oblique surgery (Ours, #1)", pct: 40.7, detail: "122/300 · p = 0.0148", cls: "is-oblique", nameCls: "is-winner" },
+        { name: "BA-WSC (Ours, -PPL)", pct: 38.0, detail: "114/300 · ΔPPL -0.018", cls: "is-bawsc", nameCls: "is-green" },
+        { name: "Oblique surgery (Ours, #1)", pct: 40.7, detail: "122/300 · cl_p = 0.0148", cls: "is-oblique", nameCls: "is-winner" },
       ],
     },
     low: {
@@ -56,7 +56,7 @@ const HERO_DATA = {
   },
   deepseek: {
     high: {
-      desc: "RL-distilled Qwen2 (28 layers, d_ff = 8,960, 2.5x larger). Held-out MATH-500 (Q8_0, temp = 0.6, N = 150).",
+      desc: "RL-distilled Qwen2 (28 layers, d_ff = 8,960). Held-out MATH-500 (Q8_0, temp = 0.6, N = 150).",
       verdict: "Oblique surgery ranks #1 (+6.7 pp vs base, +9.3 pp vs random p = 0.0288, 20% faster); BA-WSC holds ΔPPL +0.003 and 22% faster wall time.",
       maxPct: 44,
       bars: [
@@ -79,15 +79,65 @@ const HERO_DATA = {
       ],
     },
   },
+  llama8b: {
+    high: {
+      desc: "RL-distilled Meta Llama-3.1-8B (32 layers, d_ff = 14,336, tightest b* std = 0.011–0.019). Multi-seed Q8_0 MATH-500 (N = 300).",
+      verdict: "Super-block BA-WSC k=256 (1.79% of d_ff) ranks #1 on MATH-300 (49.7%, ΔPPL +0.050) and is the sole arm significantly beating baseline across N = 590 pooled Q8_0 items (p = 0.0298).",
+      maxPct: 58,
+      bars: [
+        { name: "Unedited baseline", pct: 46.0, detail: "138/300 · ΔPPL 0.000", cls: "is-base" },
+        { name: "Matched random noise", pct: 48.7, detail: "146/300 · cl_p = 0.209", cls: "is-random" },
+        { name: "Oblique (α=0.15 gated)", pct: 48.3, detail: "145/300 · ΔPPL +0.374", cls: "is-oblique" },
+        { name: "BA-WSC k=256 (Ours, #1)", pct: 49.7, detail: "149/300 · ΔPPL +0.050", cls: "is-bawsc", nameCls: "is-green" },
+      ],
+    },
+    low: {
+      desc: "First 8B Behavioral Proof of Corollary 1: DeepSeek-R1-Llama-8B at 3-bit Q3_K_M across MATH-150 (N = 150) & 4-suite pooled (N = 440).",
+      verdict: "Super-block BA-WSC k=256 (0.000% unedited altered) beats k=32 (+8.0 pp MATH p = 0.0357; pooled N = 440 p = 0.0022), noop_256 (p = 0.0076), baseline (p = 0.0151), and oblique (p = 0.0245).",
+      maxPct: 58,
+      bars: [
+        { name: "Permutation no-op (k=256)", pct: 37.3, detail: "56/150 · p = 0.0076 vs k=256", cls: "is-uncond" },
+        { name: "BA-WSC k=32 (sub-block)", pct: 40.7, detail: "61/150 · p = 0.0357 vs k=256", cls: "is-uncond" },
+        { name: "Q3_K_M baseline", pct: 42.0, detail: "63/150 · 43.3% timeouts", cls: "is-base" },
+        { name: "Diffuse Oblique (α=0.15)", pct: 46.0, detail: "69/150 · ΔPPL +0.372", cls: "is-oblique" },
+        { name: "BA-WSC k=256 (Cor 1, #1!)", pct: 48.7, detail: "73/150 · 61.1% pooled #1", cls: "is-bawsc", nameCls: "is-green" },
+      ],
+    },
+  },
+  qwen38b: {
+    high: {
+      desc: "8.19B Native-RL Qwen3-8B (36 layers, d_ff = 12,288, sharp 33.5x L16 phase transition). Multi-seed Q8_0 MATH-500 (N = 300).",
+      verdict: "Strongest single-model causal proof: oblique (+8.67 pp vs random, cl_p = 0.00015) and BA-WSC k=256 (+7.33 pp vs random, cl_p = 0.00305) with strictly NEGATIVE ΔPPL (-0.030) and 0.0 pp Copy-90 loss!",
+      maxPct: 36,
+      bars: [
+        { name: "Matched random noise", pct: 20.7, detail: "62/300 · cl_p = 0.680", cls: "is-random" },
+        { name: "Unedited baseline", pct: 21.7, detail: "65/300 · PPL 9.131", cls: "is-base" },
+        { name: "BA-WSC k=32 (Ours)", pct: 26.3, detail: "79/300 · ΔPPL -0.002", cls: "is-bawsc" },
+        { name: "BA-WSC k=256 (-0.030 PPL!)", pct: 28.0, detail: "84/300 · cl_p = 0.0031 vs R", cls: "is-bawsc", nameCls: "is-green" },
+        { name: "Oblique surgery (Ours, #1)", pct: 29.3, detail: "88/300 · cl_p = 0.00015 vs R", cls: "is-oblique", nameCls: "is-winner" },
+      ],
+    },
+    low: {
+      desc: "Qwen3-8B at 4-bit Q4_0 & 3-bit Q3_K_M (MATH-150, N = 150 each; showing Q4_0 + honest Q3_K_M Pareto boundary).",
+      verdict: "At Q4_0: oblique 33.3% (p = 0.0026) & BA-WSC k=256 31.3% (p = 0.0127, ΔPPL -0.024). Honest Q3_K_M boundary: Q4_K promotion lets oblique hit 27.3% (+0.164 PPL) while bawsc256 holds negative ΔPPL (-0.007)!",
+      maxPct: 40,
+      bars: [
+        { name: "Q4_0 baseline (76% lim)", pct: 24.0, detail: "36/150 · PPL 9.578", cls: "is-base" },
+        { name: "Q4_0 BA-WSC k=32", pct: 28.0, detail: "42/150 · ΔPPL -0.013", cls: "is-bawsc" },
+        { name: "Q4_0 BA-WSC k=256 (-PPL!)", pct: 31.3, detail: "47/150 · p = 0.0127, -0.024", cls: "is-bawsc", nameCls: "is-green" },
+        { name: "Q4_0 Oblique surgery (#1)", pct: 33.3, detail: "50/150 · p = 0.0026, +0.194", cls: "is-oblique", nameCls: "is-winner" },
+      ],
+    },
+  },
 };
 
 const TRAP_DATA = {
   greedy: {
-    note: "On greedy MATH-500 (temp = 0.0), six zero-information draws span a 6.0 pp chaotic band because 14 of 14 rescued problems were baseline 2048-token timeouts getting randomly rerolled. Under official sampling (temp = 0.6, N = 300), random noise falls to -0.33 pp (p = 1.000).",
+    note: "Bidirectional Greedy-Perturbation Illusion (0.6B -> 8.2B): pure Gaussian noise swings +6.0 pp on Qwen3-0.6B, +4.7 pp on Llama-8B (inflating BA-WSC 2.7x), and -6.0 pp (spurious significant p = 0.0490 false negative!) on Qwen3-8B — then collapses to exact zero (+0.08 pp STD p = 1.000, +0.17 pp EOS p = 0.931) across N = 1,200 multi-seed stochastic rollouts.",
     pairs: [
       {
-        name: "Pure Gaussian noise (random_matched)",
-        delta: "+6.0 pp fake greedy -> -0.33 pp real (p = 1.000)",
+        name: "Qwen3-0.6B: Pure Gaussian noise (False Positive)",
+        delta: "+6.0 pp greedy -> -0.33 pp stochastic (cl_p = 1.000)",
         deltaCls: "is-bad",
         aLabel: "Greedy t=0.0",
         aVal: 40.7,
@@ -97,25 +147,36 @@ const TRAP_DATA = {
         bColor: "#94A3B8",
       },
       {
-        name: "Unedited baseline",
-        delta: "34.7% greedy vs 35.0% multi-seed stochastic",
-        deltaCls: "is-neutral",
+        name: "Qwen3-8B (8.19B): Pure Gaussian noise (Spurious p = 0.0490 False Negative!)",
+        delta: "-6.0 pp greedy (p = 0.0490!) -> -0.33 pp stochastic (cl_p = 1.000)",
+        deltaCls: "is-bad",
         aLabel: "Greedy t=0.0",
-        aVal: 34.7,
-        aColor: "#64748B",
+        aVal: 18.0,
+        aColor: "#DC2626",
         bLabel: "Stoch t=0.6",
-        bVal: 35.0,
-        bColor: "#475569",
+        bVal: 22.3,
+        bColor: "#94A3B8",
       },
       {
-        name: "Oblique surgery (oblique_res, Ours)",
-        delta: "Holds real +5.67 pp stochastic gain (cl_p = 0.0148)",
-        deltaCls: "is-good",
+        name: "Llama-8B (8.03B): BA-WSC k=256 (63% Greedy Inflation)",
+        delta: "+10.0 pp greedy (p = 0.0041) -> +3.7 pp real stochastic",
+        deltaCls: "is-bad",
         aLabel: "Greedy t=0.0",
-        aVal: 41.3,
-        aColor: "#3B82F6",
+        aVal: 52.0,
+        aColor: "#F59E0B",
         bLabel: "Stoch t=0.6",
-        bVal: 40.7,
+        bVal: 49.7,
+        bColor: "#10B981",
+      },
+      {
+        name: "5-Model Pooled Oblique (N = 1,200): Real Stochastic Signal",
+        delta: "+5.50 pp vs base (p = 7.20e-7, cl_p < 1e-4) vs +0.17 pp random",
+        deltaCls: "is-good",
+        aLabel: "Base t=0.6",
+        aVal: 29.3,
+        aColor: "#64748B",
+        bLabel: "Oblique t=0.6",
+        bVal: 34.8,
         bColor: "#1446C8",
       },
     ],
@@ -182,6 +243,20 @@ const ANATOMY_DATA = {
     targets: [20, 22, 25],
     special: [],
   },
+  llama8b: {
+    stat: "Compiled layers [23, 25, 27] · Tightest Virtual bias std = 0.011 to 0.019 (< 1.8% rel!)",
+    caption: "DeepSeek-R1-Distill-Llama-8B (32L Meta Llama-3.1, d_ff = 14,336): flat early layers (<= 0.07), climbing across L18–L27 and surging into readout L30–L31 (readout L31 = 14.77 excluded). AUROC_x = 1.000.",
+    vals: [0.046, 0.0285, 0.0402, 0.0648, 0.0635, 0.0637, 0.0595, 0.0298, 0.0542, 0.0411, 0.0274, -0.0056, 0.0425, 0.0453, 0.117, 0.0576, 0.0669, 0.1133, 0.1232, 0.2569, 0.0962, 0.1735, 0.2258, 0.3319, 0.2803, 0.2124, 0.4117, 0.2893, 0.2381, 0.3568, 2.3271],
+    targets: [23, 25, 27],
+    special: [],
+  },
+  qwen38b: {
+    stat: "Compiled [26, 28, 30] · Sharp 33.5x Mid-Depth Transition at L16 (amber)! AUROC_x = 1.000 (L5–L35)",
+    caption: "Qwen/Qwen3-8B (36L Native-RL GQA, d_ff = 12,288): uncovers a sharp two-stage structure — L16 (amber) leaps 33.5x in a single layer (0.58 to 19.49) before late-MLP growth into L34–L35 (readout L35 = 143.20 excluded).",
+    vals: [0.6301, 0.2143, 0.3104, 0.2542, 0.3458, 0.4546, 0.3207, 0.2035, 0.5355, 0.5788, 0.4467, 0.5874, 0.4991, 0.4271, 0.3756, 0.5816, 19.4939, 1.8084, 1.7306, 2.8338, 2.3292, 2.1361, 3.5806, 4.1832, 3.5182, 5.1025, 5.054, 5.1614, 6.5597, 5.0525, 7.0508, 6.759, 5.875, 7.6718, 20.0822],
+    targets: [26, 28, 30],
+    special: [16],
+  },
 };
 
 const LAB_AUDIT = {
@@ -202,6 +277,18 @@ const LAB_AUDIT = {
     scattered: { cos: "0.226", col: "4.12538", drop: "1x (sparse64 ref)", budget: "64 / 8,960 (0.71%)", good: false, explain: "On DeepSeek-R1-1.5B L20 at 3-bit Q3_K_M, sparse64 collapses to 0.226 cosine and triggers 4.13x neighbor collateral distortion." },
     thm1: { cos: "0.9961", col: "0.00115", drop: "732x lower (Q4_0)", budget: "32 / 8,960 (0.36%)", good: true, explain: "Just 32 dormant neurons (0.36% of FFN width) isolate Q4_0 completely at 0.9961 cosine with zero extra storage or latency." },
     cor1: { cos: "0.99741", col: "0.00034", drop: "12,133x lower (Q3_K_M)", budget: "256 / 8,960 (2.86%)", good: true, explain: "Wider MLPs make Corollary 1 almost free: 256 dormant neurons consume just 2.86% of DeepSeek-R1-1.5B's 8,960 FFN width while slashing 3-bit collateral 12,133x." },
+  },
+  llama8b: {
+    dff: 14336,
+    scattered: { cos: "0.547 / 0.192", col: "0.3957 / 2.4135", drop: "75.5% unedited altered!", budget: "Full dense rank-1", good: false, explain: "On Llama-8B L25 (4,096 x 14,336), real llama-quantize oblique_a0.35 alters 75.5% of all unedited weights (cos = 0.5466, col = 0.3957) and uncond hits 2.4135 collateral." },
+    thm1: { cos: "0.9963", col: "0.00020 (Q4) / 0.0436 (Q3)", drop: "4,644x (Q4_0)", budget: "32 / 14,336 (0.22%)", good: true, explain: "Sub-block k=32 nails Q4_0 (0.00020 col), but inside K-quants (Q4_K_M/Q3_K_M) leaves 4,096 mixed 256-weight super-blocks (col = 0.04358)." },
+    cor1: { cos: "0.99744", col: "0.00030 (0.000% altered!)", drop: "8,045x unc / 1,319x obl / 145x k=32", budget: "256 / 14,336 (1.79%)", good: true, explain: "At 8B scale, super-block packing costs only 1.79% of FFN neurons, hits 0.000% unedited weights altered, and proves Corollary 1 behaviorally on Q3_K_M (p = 0.0022 pooled N = 440)!" },
+  },
+  awqnf4: {
+    dff: 14336,
+    scattered: { cos: "0.465 / 0.320", col: "1.0933 (INT4) / 1.6792 (INT3)", drop: "1x (sparse64 ref)", budget: "64 / 14,336 (0.45%)", good: false, explain: "Across AWQ/GPTQ INT4 & INT3 (G=128) and BitsAndBytes NF4/FP4 (G=64), sparse64 loses up to 68% of directional signal and injects 1.01x–1.68x neighbor collateral." },
+    thm1: { cos: "0.9949 (INT4) / 0.993 (NF4)", col: "0.000018 (AWQ) / 0.0695 (NF4 DQ)", drop: "60,737x–93,286x AWQ; 20.1x NF4 PPL!", budget: "k=128 (0.89%) / k=64 (0.45%)", good: true, explain: "Matching k = G = 128 on AWQ/GPTQ cuts collateral 60,737x (INT4) and 93,286x (INT3) with 0.000% altered (5,686x–10,637x jump over k=64!). Live CUDA NF4 achieves 20.1x cleaner WikiText-2 PPL (+0.0445 vs +0.8953)!" },
+    cor1: { cos: "0.9950 (INT4) / 0.995 (NF4)", col: "0.000018 (AWQ) / 0.0341 (NF4 DQ)", drop: "Halves Level-2 DQ floor (0.0695->0.0341)", budget: "256 / 14,336 (1.79%)", good: true, explain: "Generalized Corollary 1: BitsAndBytes Double Quantization couples 256 Level-1 scales (S_2 = 16,384 > d_ff = 14,336), leaving a constant Frobenius floor whose relative collateral halves from k=64 to k=256." },
   },
 };
 
@@ -232,6 +319,19 @@ const CROSS_DATA = {
       { label: "Matched random noise", color: "#F87171", pts: [-4, -6, 3], dash: true },
     ],
   },
+  llama8b: {
+    caption: "First 8B Behavioral Proof of Corollary 1 (Llama-3.1-8B Q3_K_M, N = 440 across MATH-150, Copy-90, GSM8K-100, ARC-100): super-block bawsc256 finishes #1 on all 4 suites (61.14% pooled, p = 0.0022 vs k=32, p = 0.0245 vs oblique, p = 0.0076 vs noop_256 on MATH).",
+    xLabels: ["MATH-150", "Copy-90", "GSM8K-100", "ARC-100", "Pooled (N=440)"],
+    yLabel: "Accuracy (%)",
+    yMin: 25,
+    yMax: 96,
+    series: [
+      { label: "BA-WSC k=256 (Cor 1, #1 all 4!)", color: "#10B981", pts: [48.7, 38.9, 72.0, 89.0, 61.1], dash: false },
+      { label: "Diffuse Oblique (ΔPPL +0.372)", color: "#60A5FA", pts: [46.0, 32.2, 64.0, 86.0, 56.6], dash: false },
+      { label: "BA-WSC k=32 (mixed super-blocks)", color: "#F59E0B", pts: [40.7, 35.6, 64.0, 87.0, 55.5], dash: true },
+      { label: "Q3_K_M baseline", color: "#94A3B8", pts: [42.0, 32.2, 72.0, 84.0, 56.6], dash: true },
+    ],
+  },
 };
 
 const LEDGER_TABLES = {
@@ -241,17 +341,38 @@ const LEDGER_TABLES = {
       { text: "Benchmark (N)" },
       { text: "Baseline", num: true },
       { text: "Random noise", num: true },
-      { text: "BA-WSC (0 PPL)", num: true },
+      { text: "BA-WSC (Low/Neg PPL)", num: true },
       { text: "Oblique surgery", num: true },
-      { text: "Exact significance" },
+      { text: "Exact significance (mc_p / cl_p)" },
     ],
     rows: [
       { cells: ["Qwen3-0.6B (Pure GQA)", "MATH-500 (300)", "35.0%", "34.7% (-0.3 pp)", "38.0% (-0.018 PPL)", "<strong>40.7% (+5.7 pp)</strong>", "cl_p = 0.0148 vs Base, 0.0146 vs Rand"] },
-      { cells: ["Qwen3-0.6B (OOD Math)", "GSM8K-100 (100)", "71.0%", "64.0% (-7.0 pp)", "75.0% (p = 0.027 vs R)", "<strong>80.0% (+9.0 pp)</strong>", "p = 0.049 vs Base, 0.0001 vs Rand (-30% wall)"] },
-      { cells: ["Qwen3-0.6B (Zero-shot Sci)", "ARC-100 (100)", "56.0%", "62.0% (n.s.)", "<strong>67.0% (+11.0 pp)</strong>", "<strong>71.0% (+15.0 pp)</strong>", "p = 0.0003 (Oblique), p = 0.0074 (BA-WSC)"] },
+      { cells: ["Qwen3-0.6B (OOD / 0-Shot)", "GSM8K / ARC (100 ea)", "71% / 56%", "64% / 62%", "75% / <strong>67% (+11 pp)</strong>", "<strong>80% / 71% (+15 pp)</strong>", "ARC p = 0.0003 (Obl), p = 0.0074 (BA-WSC)"] },
       { cells: ["Qwen3.5-0.8B (Hybrid)", "MATH-500 (150)", "0.7% (1)", "2.0% (3)", "2.0% (+0.028 PPL)", "<strong>6.7% (10, 10x)</strong>", "p = 0.0039 vs Base, 0.0391 vs Rand"] },
       { cells: ["DeepSeek-R1-1.5B (Qwen2)", "MATH-500 (150)", "28.7% (43)", "26.0% (39)", "32.7% (+0.003 PPL)", "<strong>35.3% (53, +6.7 pp)</strong>", "p = 0.0288 vs Rand (-20% wall)"] },
-      { cells: ["<strong>Pooled 3-architecture</strong>", "<strong>MATH-500 (600)</strong>", "24.8%", "24.3%", "27.7% (p = 0.029 vs R)", "<strong>30.8% (+6.00 pp)</strong>", "<strong>+61/-25 (p = 0.000130), +65/-26 (p = 5.3e-5)</strong>"], cls: "row-win" },
+      { cells: ["Llama-3.1-8B (Meta 32L)", "MATH-500 (300)", "46.0% (138)", "48.7% (146)", "<strong>49.7% (#1, +0.050 PPL)</strong>", "48.3% (α=.15 gated)", "bawsc256 pooled N=590: <strong>p = 0.0298</strong>"] },
+      { cells: ["Qwen3-8B (Native-RL 36L)", "MATH-500 (300)", "21.7% (65)", "20.7% (62)", "<strong>28.0% (-0.030 PPL!)</strong>", "<strong>29.3% (+7.7 pp)</strong>", "Obl <strong>cl_p = 0.00015</strong>, BA <strong>0.00305</strong> vs Rand"] },
+      { cells: ["<strong>5-Model Pooled (Q8_0)</strong>", "<strong>MATH-500 (1,200)</strong>", "29.33%", "29.50% (p = 0.93)", "<strong>33.25% (+3.92 pp)</strong>", "<strong>34.83% (+5.50 pp)</strong>", "<strong>Obl p = 7.20e-7 (cl &lt; 1e-4); BA p = 0.00051</strong>"], cls: "row-win" },
+      { cells: ["<strong>5-Model All-Precisions</strong>", "<strong>Q8+Q4+Q3 (2,550)</strong>", "28.20%", "—", "<strong>32.04% (+3.84 pp)</strong>", "<strong>33.06% (+4.86 pp)</strong>", "<strong>Obl p = 3.75e-10; BA p = 6.50e-7</strong>"], cls: "row-win" },
+    ],
+  },
+  crossq: {
+    headers: [
+      { text: "Method (Llama-8B blk.25, 4096x14336)" },
+      { text: "AWQ/GPTQ INT4 (G=128)", num: true },
+      { text: "AWQ/GPTQ INT3 (G=128)", num: true },
+      { text: "Sym-INT4 (G=128)", num: true },
+      { text: "BnB NF4 (G=64, DQ)", num: true },
+      { text: "Live CUDA NF4 PPL / MATH", num: true },
+    ],
+    rows: [
+      { cells: ["uncond_a0.6 (Prior WSP)", "0.238 / 0.09323", "0.162 / 0.12739", "0.214 / 0.14517", "0.260 / 0.04388", "—"] },
+      { cells: ["sparse64_a1.0 (Takehi-style)", "0.465 / 1.09327", "0.320 / 1.67916", "0.420 / 1.29975", "0.507 / 1.01406", "—"], cls: "row-warn" },
+      { cells: ["oblique_a0.35 / a0.25", "0.526 / 0.01322", "0.367 / 0.01825", "0.485 / 0.01818", "0.555 / 0.01326", "+0.8953 PPL / 44.7%"], cls: "row-warn" },
+      { cells: ["dormant128_scattered", "0.985 / 0.14492", "0.949 / 0.24861", "0.985 / 0.12855", "0.988 / 0.12175", "—"] },
+      { cells: ["BA-WSC k=64 (Match NF4 G=64)", "0.990 / 0.10235", "0.960 / 0.19146", "0.988 / 0.09710", "<strong>0.993 / 0.06950</strong>", "<strong>+0.0445 (20.1x!) / 46.0% (#1)</strong>"], cls: "row-win" },
+      { cells: ["<strong>BA-WSC k=128 (Match AWQ G=128!)</strong>", "<strong>0.9949 / 0.000018</strong>", "<strong>0.9772 / 0.000018</strong>", "<strong>0.9931 / 0.000018</strong>", "<strong>0.994 / 0.04868</strong>", "<strong>60,737x–93,286x drop (0.000%!)</strong>"], cls: "row-win" },
+      { cells: ["<strong>BA-WSC k=256 (Cor. 1)</strong>", "<strong>0.9950 / 0.000018</strong>", "<strong>0.9774 / 0.000018</strong>", "<strong>0.9931 / 0.000018</strong>", "<strong>0.995 / 0.03413</strong>", "Halves Level-2 DQ floor"] },
     ],
   },
   p2heal: {
@@ -288,28 +409,29 @@ const LEDGER_TABLES = {
     ],
     rows: [
       { cells: ["Qwen3-0.6B (L20, 3,072)", "sparse64 (Prior WSP)", "0.640 / 0.63272", "0.916 / 0.35082", "0.379 / 2.25724", "1x ref"] },
-      { cells: ["Qwen3-0.6B (L20, 3,072)", "BA-WSC k = 32 (Theorem 1)", "0.9959 / 0.00063", "0.9997 / 0.01453", "0.9942 / 0.07877", "1,004x (Q4_0)"] },
       { cells: ["Qwen3-0.6B (L20, 3,072)", "BA-WSC k = 256 (Corollary 1)", "<strong>0.9961 / 0.00031</strong>", "<strong>0.99983 / 0.00011</strong>", "<strong>0.99732 / 0.00050</strong>", "<strong>4,514x (Q3_K_M)</strong>"], cls: "row-win" },
       { cells: ["Qwen3.5-0.8B (L19, 3,584)", "sparse64 (Prior WSP)", "0.548 / 0.83424", "0.293 / 3.03570", "0.293 / 3.03570", "1x ref"] },
-      { cells: ["Qwen3.5-0.8B (L19, 3,584)", "BA-WSC k = 32 (Theorem 1)", "0.9961 / 0.00013", "0.9955 / 0.05881", "0.9955 / 0.05881", "6,417x (Q4_0)"] },
       { cells: ["Qwen3.5-0.8B (L19, 3,584)", "BA-WSC k = 256 (Corollary 1)", "<strong>0.9962 / 0.00005</strong>", "<strong>0.99739 / 0.00030</strong>", "<strong>0.99739 / 0.00030</strong>", "<strong>16,685x (Q4_0)</strong>"], cls: "row-win" },
       { cells: ["DeepSeek-R1-1.5B (L20, 8,960)", "sparse64 (Prior WSP)", "0.511 / 0.84142", "0.798 / 0.62476", "0.226 / 4.12538", "1x ref"] },
-      { cells: ["DeepSeek-R1-1.5B (L20, 8,960)", "BA-WSC k = 32 (Theorem 1)", "0.9961 / 0.00115", "0.99979 / 0.00834", "0.99618 / 0.04540", "732x (Q4_0)"] },
       { cells: ["DeepSeek-R1-1.5B (L20, 8,960)", "BA-WSC k = 256 (Corollary 1)", "<strong>0.99625 / 0.00014</strong>", "<strong>0.99984 / 0.00007</strong>", "<strong>0.99741 / 0.00034</strong>", "<strong>12,133x (2.86% FFN)</strong>"], cls: "row-win" },
+      { cells: ["Llama-3.1-8B (L25, 14,336)", "uncond / oblique (75.5% chg)", "0.267 / 0.92879", "0.547 / 0.39566", "0.192 / 2.41345", "1x / 6x"] },
+      { cells: ["Llama-3.1-8B (L25, 14,336)", "BA-WSC k = 32 (Theorem 1)", "0.99625 / 0.00020", "0.99634 / 0.04358", "0.99634 / 0.04358", "4,644x (Q4_0)"] },
+      { cells: ["Llama-3.1-8B (L25, 14,336)", "BA-WSC k = 256 (Cor. 1, 1.79%!)", "<strong>0.99629 / 0.00019</strong>", "<strong>0.99744 / 0.00030</strong>", "<strong>0.99744 / 0.00030</strong>", "<strong>8,045x unc / 1,319x obl</strong>"], cls: "row-win" },
     ],
   },
 };
 
 const GALLERY_FIGURES = [
-  { src: "./assets/wsp_simple_infographic.png", title: "Plain-English visual summary across all three architectures" },
-  { src: "./papers/figures/p1_fig1_greedy_illusion_and_stochastic.png", title: "Paper 1 Fig. 1: Greedy-Perturbation Illusion & Echo Trap" },
-  { src: "./papers/figures/p1_fig2_universal_layer_anatomy.png", title: "Paper 1 Fig. 2: Universal late-MLP surge & Virtual Bias b*" },
-  { src: "./papers/figures/p1_fig3_ood_and_cross_arch.png", title: "Paper 1 Fig. 3: OOD GSM8K, zero-shot ARC & 3-model Q8_0" },
-  { src: "./papers/figures/p1_fig4_pareto_ppl_vs_acc.png", title: "Paper 1 Fig. 4: Accuracy vs. WikiText-2 PPL Pareto frontier" },
-  { src: "./papers/figures/p2_fig1_quant_loop_cliff_3models.png", title: "Paper 2 Fig. 1: Scale-dependent quantization loop cliff" },
-  { src: "./papers/figures/p2_fig2_theorem1_corollary1_3models.png", title: "Paper 2 Fig. 2: Real llama-quantize proof of Theorem 1 & Cor. 1" },
-  { src: "./papers/figures/p2_fig3_pq_healing_matrix_qwen3.png", title: "Paper 2 Fig. 3: 20-arm Post-Quantization Healing matrix" },
-  { src: "./papers/figures/p2_fig4_double_crossover_2models.png", title: "Paper 2 Fig. 4: Replicated Precision x Method double crossovers" },
+  { src: "./papers/figures/p1_fig1_greedy_illusion_and_stochastic.png", title: "Paper 1 Fig. 1: Bidirectional Greedy Illusion (0.6B–8.2B) & Echo Trap" },
+  { src: "./papers/figures/p1_fig2_universal_layer_anatomy.png", title: "Paper 1 Fig. 2: 5-Model Late-MLP Surge, Qwen3-8B L16 & Virtual Bias b*" },
+  { src: "./papers/figures/p1_fig3_ood_and_cross_arch.png", title: "Paper 1 Fig. 3: 5-Model Q8_0 Meta-Analysis (N=1,200) & OOD Transfer" },
+  { src: "./papers/figures/p1_fig4_pareto_ppl_vs_acc.png", title: "Paper 1 Fig. 4: 5-Model Accuracy vs. PPL Pareto & Qwen3-8B Multi-Prec" },
+  { src: "./papers/figures/p2_fig1_quant_loop_cliff_3models.png", title: "Paper 2 Fig. 1: 4-Scale Quantization-Induced Reasoning Collapse (0.6B–8B)" },
+  { src: "./papers/figures/p2_fig2_theorem1_corollary1_3models.png", title: "Paper 2 Fig. 2: 4-Model Real llama-quantize Proof of Theorem 1 & Cor. 1" },
+  { src: "./papers/figures/p2_fig5_universal_cross_quantizer_nf4_awq.png", title: "Paper 2 Fig. 3: Universal AWQ/GPTQ/Sym-INT4 & Live CUDA NF4 (20.1x PPL)" },
+  { src: "./papers/figures/p2_fig3_pq_healing_matrix_qwen3.png", title: "Paper 2 Fig. 4: 20-Arm Post-Quantization Healing Matrix (Qwen3-0.6B)" },
+  { src: "./papers/figures/p2_fig4_double_crossover_2models.png", title: "Paper 2 Fig. 5: Behavioral Proofs — 0.8B/1.5B Crossovers & 8B Cor. 1" },
+  { src: "./assets/wsp_simple_infographic.png", title: "Plain-English visual summary of Weight-Space Programming" },
 ];
 
 // State
@@ -353,8 +475,8 @@ function renderTrap(mode) {
   const stage = document.getElementById("trap-stage");
   stage.innerHTML = d.pairs
     .map((p) => {
-      const wa = Math.min(100, (p.aVal / 50) * 100);
-      const wb = Math.min(100, (p.bVal / 50) * 100);
+      const wa = Math.min(100, (p.aVal / 55) * 100);
+      const wb = Math.min(100, (p.bVal / 55) * 100);
       return `
         <div class="trap-pair">
           <div class="trap-pair-head">
@@ -400,10 +522,9 @@ function renderAnatomy(key) {
 
   const n = d.vals.length;
   const step = plotW / n;
-  const barW = Math.max(10, step * 0.68);
+  const barW = Math.max(8, step * 0.68);
 
   let out = "";
-  // Horizontal grid lines
   [0, 0.5, 1].forEach((f) => {
     const val = maxV * f;
     const y = padT + ((maxV - val) / span) * plotH;
@@ -422,8 +543,11 @@ function renderAnatomy(key) {
     else if (i >= n - 9) fill = "#64748B";
 
     out += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" rx="2" fill="${fill}"><title>Layer ${i}: MLPProj = ${v.toFixed(4)}</title></rect>`;
-    if (i % 2 === 0 || d.targets.includes(i)) {
-      out += `<text x="${(x + barW / 2).toFixed(1)}" y="${H - 12}" text-anchor="middle" fill="${d.targets.includes(i) ? "#1446C8" : "#475569"}" font-weight="${d.targets.includes(i) ? "700" : "400"}" font-size="11" font-family="Inter, sans-serif">L${i}</text>`;
+    const showLbl = n <= 28 ? (i % 2 === 0 || d.targets.includes(i) || d.special.includes(i)) : (i % 3 === 0 || d.targets.includes(i) || d.special.includes(i));
+    if (showLbl) {
+      const lblFill = d.targets.includes(i) ? "#1446C8" : (d.special.includes(i) ? "#D97706" : "#475569");
+      const lblWt = (d.targets.includes(i) || d.special.includes(i)) ? "700" : "400";
+      out += `<text x="${(x + barW / 2).toFixed(1)}" y="${H - 12}" text-anchor="middle" fill="${lblFill}" font-weight="${lblWt}" font-size="10.5" font-family="Inter, sans-serif">L${i}</text>`;
     }
   });
 
@@ -452,7 +576,14 @@ function renderBlockLab() {
       cls = "is-contaminated";
       status = "Mixed scale";
     } else if (labMode === "thm1") {
-      if (b === 0) {
+      if (labModel === "awqnf4") {
+        if (b < 4) {
+          cls = "is-isolated";
+          status = "Dedicated G=128 group";
+        } else {
+          status = "Bit-identical G=128";
+        }
+      } else if (b === 0) {
         cls = "is-isolated";
         status = "Dedicated edit block";
       } else {
@@ -469,7 +600,7 @@ function renderBlockLab() {
       if (labMode === "scattered") {
         cCls = (SCATTERED_SLOTS[b] || []).includes(j) ? "is-edit-bad" : "is-col";
       } else if (labMode === "thm1") {
-        cCls = b === 0 ? "is-edit" : "";
+        cCls = (labModel === "awqnf4" ? b < 4 : b === 0) ? "is-edit" : "";
       } else {
         cCls = "is-edit";
       }
@@ -500,7 +631,7 @@ function renderBlockLab() {
   roDrop.className = `readout-value ${stats.good ? "is-good" : "is-bad"}`;
 }
 
-/* ---------- 5. Double-Crossover SVG ---------- */
+/* ---------- 5. Behavioral Crossover / Corollary 1 SVG ---------- */
 function renderCrossover(key) {
   const d = CROSS_DATA[key];
   document.getElementById("cross-caption").textContent = d.caption;
@@ -515,33 +646,30 @@ function renderCrossover(key) {
   const plotH = H - padT - padB;
   const nX = d.xLabels.length;
 
-  const xPos = (idx) => (nX === 2 ? padL + (idx === 0 ? plotW * 0.16 : plotW * 0.84) : padL + (idx / (nX - 1)) * plotW * 0.82 + plotW * 0.09);
+  const xPos = (idx) => (nX === 2 ? padL + (idx === 0 ? plotW * 0.16 : plotW * 0.84) : padL + (idx / (nX - 1)) * plotW * 0.84 + plotW * 0.08);
   const yPos = (val) => padT + ((d.yMax - val) / (d.yMax - d.yMin)) * plotH;
 
   let out = "";
-  // Legend row at top
   d.series.forEach((s, idx) => {
     const lx = padL + (idx % 2) * 245;
     const ly = 12 + Math.floor(idx / 2) * 15;
     out += `<line x1="${lx}" y1="${ly}" x2="${lx + 18}" y2="${ly}" stroke="${s.color}" stroke-width="2.4" ${s.dash ? 'stroke-dasharray="4 3"' : ""}/>`;
-    out += `<text x="${lx + 24}" y="${ly + 4}" fill="#CBD5E1" font-size="11" font-family="Inter, sans-serif">${s.label}</text>`;
+    out += `<text x="${lx + 24}" y="${ly + 4}" fill="#CBD5E1" font-size="10.5" font-family="Inter, sans-serif">${s.label}</text>`;
   });
 
-  // Grid & y ticks
-  const ticks = d.zeroLine ? [-5, 0, 5, 10] : [0, 5, 10, 15];
+  const ticks = key === "llama8b" ? [30, 50, 70, 90] : (d.zeroLine ? [-5, 0, 5, 10] : [0, 5, 10, 15]);
   ticks.forEach((t) => {
     const y = yPos(t);
     out += `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${W - padR}" y2="${y.toFixed(1)}" stroke="${t === 0 ? "#64748B" : "#1E2E4E"}" stroke-width="${t === 0 ? 1.2 : 1}" ${t === 0 && d.zeroLine ? 'stroke-dasharray="5 4"' : ""}/>`;
-    out += `<text x="${padL - 8}" y="${(y + 4).toFixed(1)}" text-anchor="end" fill="#94A3B8" font-size="11.5" font-family="Inter, sans-serif">${t > 0 && d.zeroLine ? "+" + t : t}</text>`;
+    const tLbl = key === "llama8b" ? `${t}%` : (t > 0 && d.zeroLine ? "+" + t : `${t}`);
+    out += `<text x="${padL - 8}" y="${(y + 4).toFixed(1)}" text-anchor="end" fill="#94A3B8" font-size="11.5" font-family="Inter, sans-serif">${tLbl}</text>`;
   });
 
-  // X labels
   d.xLabels.forEach((lbl, i) => {
     const x = xPos(i);
-    out += `<text x="${x.toFixed(1)}" y="${H - 12}" text-anchor="middle" fill="#E2E8F0" font-size="12" font-weight="600" font-family="Inter, sans-serif">${lbl}</text>`;
+    out += `<text x="${x.toFixed(1)}" y="${H - 12}" text-anchor="middle" fill="#E2E8F0" font-size="${nX > 3 ? 10.5 : 12}" font-weight="600" font-family="Inter, sans-serif">${lbl}</text>`;
   });
 
-  // Lines & points
   d.series.forEach((s) => {
     const coords = s.pts.map((v, i) => `${xPos(i).toFixed(1)},${yPos(v).toFixed(1)}`).join(" ");
     out += `<polyline fill="none" stroke="${s.color}" stroke-width="${s.dash ? 1.7 : 2.8}" ${s.dash ? 'stroke-dasharray="5 4"' : ""} points="${coords}"/>`;
@@ -553,9 +681,10 @@ function renderCrossover(key) {
         let dy = -11;
         if (key === "deepseek" && s.color === "#60A5FA" && i >= 1) dy = 18;
         else if (key === "qwen35" && s.color === "#60A5FA" && i === 1) dy = 18;
+        else if (key === "llama8b" && s.color === "#60A5FA") dy = 17;
         else if (v < 0) dy = 17;
-        const labelVal = d.zeroLine && v > 0 ? `+${v}` : `${v}`;
-        out += `<text x="${cx.toFixed(1)}" y="${(cy + dy).toFixed(1)}" text-anchor="middle" fill="${s.color}" font-size="11.5" font-weight="700" font-family="Inter, sans-serif">${labelVal}</text>`;
+        const labelVal = key === "llama8b" ? `${v.toFixed(1)}%` : (d.zeroLine && v > 0 ? `+${v}` : `${v}`);
+        out += `<text x="${cx.toFixed(1)}" y="${(cy + dy).toFixed(1)}" text-anchor="middle" fill="${s.color}" font-size="11" font-weight="700" font-family="Inter, sans-serif">${labelVal}</text>`;
       }
     });
   });
@@ -616,13 +745,11 @@ function initGallery() {
 
 /* ---------- Boot ---------- */
 document.addEventListener("DOMContentLoaded", () => {
-  // Header scroll state
   const header = document.getElementById("site-header");
   const onScroll = () => header.classList.toggle("is-scrolled", window.scrollY > 18);
   onScroll();
   window.addEventListener("scroll", onScroll, { passive: true });
 
-  // Mobile nav
   const navToggle = document.getElementById("nav-toggle");
   const nav = document.getElementById("primary-nav");
   navToggle.addEventListener("click", () => {
@@ -636,7 +763,6 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   });
 
-  // Hero controls
   const heroModelTabs = document.getElementById("hero-model-tabs");
   heroModelTabs.addEventListener("click", (e) => {
     const btn = e.target.closest(".seg-btn");
@@ -655,7 +781,6 @@ document.addEventListener("DOMContentLoaded", () => {
     renderHero();
   });
 
-  // Traps toggle
   const trapTabs = document.getElementById("trap-tabs");
   trapTabs.addEventListener("click", (e) => {
     const btn = e.target.closest(".seg-btn");
@@ -664,7 +789,6 @@ document.addEventListener("DOMContentLoaded", () => {
     renderTrap(btn.dataset.trap);
   });
 
-  // Anatomy toggle
   const anatomyTabs = document.getElementById("anatomy-tabs");
   anatomyTabs.addEventListener("click", (e) => {
     const btn = e.target.closest(".seg-btn");
@@ -673,7 +797,6 @@ document.addEventListener("DOMContentLoaded", () => {
     renderAnatomy(btn.dataset.anat);
   });
 
-  // Block lab toggles
   const labModeTabs = document.getElementById("lab-mode-tabs");
   labModeTabs.addEventListener("click", (e) => {
     const btn = e.target.closest(".seg-btn");
@@ -692,7 +815,6 @@ document.addEventListener("DOMContentLoaded", () => {
     renderBlockLab();
   });
 
-  // Crossover toggle
   const crossTabs = document.getElementById("cross-tabs");
   crossTabs.addEventListener("click", (e) => {
     const btn = e.target.closest(".seg-btn");
@@ -701,7 +823,6 @@ document.addEventListener("DOMContentLoaded", () => {
     renderCrossover(btn.dataset.cross);
   });
 
-  // Ledger toggle
   const ledgerTabs = document.getElementById("ledger-tabs");
   ledgerTabs.addEventListener("click", (e) => {
     const btn = e.target.closest(".seg-btn");
@@ -710,14 +831,12 @@ document.addEventListener("DOMContentLoaded", () => {
     renderLedger(btn.dataset.ledger);
   });
 
-  // Lightbox
   document.getElementById("lightbox-backdrop").addEventListener("click", closeLightbox);
   document.getElementById("lightbox-close").addEventListener("click", closeLightbox);
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") closeLightbox();
   });
 
-  // Copy buttons
   document.querySelectorAll(".copy-btn").forEach((btn) => {
     btn.addEventListener("click", async () => {
       const target = document.getElementById(btn.dataset.copy);
@@ -735,7 +854,6 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   });
 
-  // Initial renders
   renderHero();
   renderTrap("greedy");
   renderAnatomy("qwen3");

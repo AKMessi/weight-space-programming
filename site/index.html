@@ -3,17 +3,17 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Weight-Space Programming &amp; Quantization Survival | Aaryan Kakad</title>
-  <meta name="description" content="Zero-gradient Weight-Space Programming compilers and hardware-aligned four-bit and three-bit GGUF quantization survival across three reasoning LLM architectures, by Aaryan Kakad.">
+  <title>Weight-Space Programming &amp; Quantization Survival (0.6B–8.2B) | Aaryan Kakad</title>
+  <meta name="description" content="Zero-gradient Weight-Space Programming compilers and universal hardware-aligned quantization survival across five reasoning LLMs (0.6B to 8.2B, four architectures) and eight production quantizers (GGUF, AWQ/GPTQ, Sym-INT4, BitsAndBytes NF4/FP4), by Aaryan Kakad.">
   <meta name="author" content="Aaryan Kakad">
-  <meta property="og:title" content="Weight-Space Programming &amp; Quantization Survival in Reasoning LLMs">
-  <meta property="og:description" content="Two verified research papers by Aaryan Kakad: the Greedy-Perturbation Illusion, zero-gradient SwiGLU compilers, and zero-byte block alignment slashing low-bit collateral up to 16,685x.">
+  <meta property="og:title" content="Weight-Space Programming &amp; Universal Quantization Survival (0.6B–8.2B)">
+  <meta property="og:description" content="Two verified research papers by Aaryan Kakad across 5 models (0.6B–8.2B) and 8 quantizers: Bidirectional Greedy-Perturbation Illusion, zero-gradient SwiGLU compilers (+5.50 pp pooled p = 7.2e-7), and zero-byte block alignment slashing collateral up to 93,286x (AWQ/GPTQ) and 20.1x cleaner live PyTorch NF4 PPL.">
   <meta property="og:type" content="website">
-  <meta property="og:image" content="./assets/wsp_simple_infographic.png">
+  <meta property="og:image" content="./papers/figures/p1_fig3_ood_and_cross_arch.png">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Weight-Space Programming &amp; Quantization Survival">
-  <meta name="twitter:description" content="Zero-training weight compilers and hardware-aligned four-bit and three-bit survival across Qwen3, hybrid Qwen3.5, and DeepSeek-R1-1.5B.">
-  <meta name="twitter:image" content="./assets/wsp_simple_infographic.png">
+  <meta name="twitter:title" content="Weight-Space Programming &amp; Universal Quantization Survival (0.6B–8.2B)">
+  <meta name="twitter:description" content="Zero-training weight compilers and universal 8-quantizer survival across Qwen3-0.6B, Hybrid Qwen3.5-0.8B, DeepSeek-R1-1.5B, Llama-3.1-8B, and Qwen3-8B (33,741 responses, 0 errors).">
+  <meta name="twitter:image" content="./papers/figures/p1_fig3_ood_and_cross_arch.png">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230B1324'/%3E%3Crect x='5' y='6' width='6' height='20' rx='1.5' fill='%2310B981'/%3E%3Crect x='13' y='11' width='6' height='15' rx='1.5' fill='%233B82F6'/%3E%3Crect x='21' y='16' width='6' height='10' rx='1.5' fill='%2394A3B8'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -31,7 +31,7 @@
       <nav class="primary-nav" id="primary-nav" aria-label="Primary navigation">
         <a href="#traps">Traps</a>
         <a href="#compilers">Compilers</a>
-        <a href="#quantization">Quantization</a>
+        <a href="#quantization">8 Quantizers</a>
         <a href="#results">Evidence</a>
         <a href="#papers">Papers</a>
       </nav>
@@ -43,17 +43,19 @@
       <div class="hero-grid-bg" aria-hidden="true"></div>
       <div class="container hero-content">
         <h1 class="hero-title" id="hero-title">Compile reasoning fixes straight into frozen weights.</h1>
-        <p class="hero-subtitle">Zero training, zero extra bytes, and zero runtime slowdown across three reasoning architectures, surviving four-bit and three-bit quantization.</p>
+        <p class="hero-subtitle">Zero training, zero extra bytes, and zero runtime slowdown across five reasoning LLMs (0.6B to 8.2B, four architectures) and eight production quantizers (GGUF, AWQ/GPTQ, Sym-INT4, live PyTorch CUDA NF4/FP4).</p>
         <div class="hero-action">
-          <a class="btn-primary" href="#papers">Read both papers</a>
+          <a class="btn-primary" href="#papers">Read both papers (Dec 2026 Edition)</a>
         </div>
 
-        <div class="workbench" aria-label="Interactive cross-architecture results explorer">
+        <div class="workbench" aria-label="Interactive five-model results explorer">
           <div class="workbench-controls">
             <div class="segmented" role="tablist" aria-label="Select model architecture" id="hero-model-tabs">
               <button class="seg-btn is-active" type="button" role="tab" aria-selected="true" data-model="qwen3">Qwen3-0.6B</button>
-              <button class="seg-btn" type="button" role="tab" aria-selected="false" data-model="qwen35">Qwen3.5-0.8B Hybrid</button>
-              <button class="seg-btn" type="button" role="tab" aria-selected="false" data-model="deepseek">DeepSeek-R1-1.5B</button>
+              <button class="seg-btn" type="button" role="tab" aria-selected="false" data-model="qwen35">Qwen3.5-0.8B</button>
+              <button class="seg-btn" type="button" role="tab" aria-selected="false" data-model="deepseek">DeepSeek-1.5B</button>
+              <button class="seg-btn" type="button" role="tab" aria-selected="false" data-model="llama8b">Llama-3.1-8B</button>
+              <button class="seg-btn" type="button" role="tab" aria-selected="false" data-model="qwen38b">Qwen3-8B</button>
             </div>
             <div class="segmented" role="tablist" aria-label="Select quantization precision" id="hero-prec-tabs">
               <button class="seg-btn is-active" type="button" role="tab" aria-selected="true" data-prec="high">8-bit Q8_0</button>
@@ -75,8 +77,8 @@
     <section class="section" id="traps" aria-labelledby="traps-title">
       <div class="container">
         <div class="section-head">
-          <h2 id="traps-title">Two evaluation traps that make random noise look like progress</h2>
-          <p class="section-intro">Before claiming any weight edit works, we ran norm-matched Gaussian noise and transcript audits on Qwen3-0.6B. Both controls exposed failure modes that invalidate naive greedy and boxed-answer math benchmarks.</p>
+          <h2 id="traps-title">Two evaluation traps that make random noise look significant</h2>
+          <p class="section-intro">Across 0.6B, 8.03B, and 8.19B reasoning models, Frobenius-matched isotropic Gaussian noise and raw transcript audits expose two evaluation traps that invalidate naive greedy and boxed-answer math benchmarks.</p>
         </div>
 
         <div class="editorial-split">
@@ -84,19 +86,19 @@
             <div class="panel-header">
               <h3>Watch the illusions collapse under strict auditing</h3>
               <div class="segmented" role="tablist" aria-label="Select evaluation trap mode" id="trap-tabs">
-                <button class="seg-btn is-active" type="button" role="tab" aria-selected="true" data-trap="greedy">Greedy vs. stochastic</button>
+                <button class="seg-btn is-active" type="button" role="tab" aria-selected="true" data-trap="greedy">Bidirectional Greedy (0.6B–8.2B)</button>
                 <button class="seg-btn" type="button" role="tab" aria-selected="false" data-trap="echo">Boxed vs. Clean-EOS</button>
               </div>
             </div>
 
             <div class="trap-stage" id="trap-stage" aria-live="polite"></div>
-            <p class="caption-note" id="trap-note">On greedy MATH-500 (temp = 0.0), six zero-information draws span a 6.0 pp chaotic band because 14 of 14 rescued problems were baseline 2048-token timeouts getting randomly rerolled. Under official sampling (temp = 0.6, N = 300), random noise falls to -0.33 pp (p = 1.000).</p>
+            <p class="caption-note" id="trap-note">Under greedy decoding (temp = 0.0), pure Gaussian noise swings +6.0 pp on Qwen3-0.6B, +4.7 pp on Llama-8B (while inflating BA-WSC 2.7x), and -6.0 pp (spurious significant p = 0.0490 false negative!) on Qwen3-8B — then collapses to exact zero (+0.08 pp STD p = 1.000, +0.17 pp EOS p = 0.931) across N = 1,200 multi-seed stochastic rollouts.</p>
           </div>
 
           <div class="prose-column">
             <div class="prose-block">
-              <h3>The Greedy-Perturbation Illusion</h3>
-              <p>When a small reasoning model hits its token budget on more than half of problems, almost any small weight perturbation flips an early argmax token and acts as an unguided trajectory reroll. Truncated failures gain a nonzero chance to finish, while short correct traces remain stable. That asymmetry gives pure zero-information Gaussian noise a fake +6.0 pp boost at temp = 0.0 with zero loop reduction (29 to 30 loops, p = 1.000).</p>
+              <h3>The Bidirectional Greedy-Perturbation Illusion (0.6B to 8.2B)</h3>
+              <p>At temp = 0.0 under a finite token budget, any tiny weight perturbation flips an early argmax token and rerolls the trajectory. Depending on the balance between truncated timeouts and fragile lucky trajectories (Proposition 1), zero-information noise creates chaotic +/-6.0 pp swings in both directions — including a spurious p = 0.0490 false negative on 8.19B Qwen3-8B and 63% effect inflation on Llama-8B — before collapsing to literally zero (+0.08 to +0.17 pp, p >= 0.93) across 5-model stochastic sampling (N = 1,200).</p>
             </div>
 
             <div class="prose-block">
@@ -106,7 +108,7 @@
 
             <div class="prose-block">
               <h3>Minimum protocol for future weight-editing papers</h3>
-              <p>Every experiment in this repository enforces Frobenius-matched Gaussian noise controls, multi-seed stochastic sampling (temp = 0.6), Strict Clean-EOS grading, and anti-leakage calibration, dev, and held-out splits committed before test evaluation.</p>
+              <p>Every experiment in this repository enforces Frobenius-matched Gaussian noise controls, multi-seed stochastic sampling (temp = 0.6), Strict Clean-EOS grading, 100k-permutation item-clustered testing, and strict anti-leakage splits frozen before held-out evaluation.</p>
             </div>
           </div>
         </div>
@@ -116,16 +118,18 @@
     <section class="section section-tinted" id="compilers" aria-labelledby="compilers-title">
       <div class="container">
         <div class="section-head">
-          <h2 id="compilers-title">One late-layer surge across three completely different architectures</h2>
-          <p class="section-intro">Using an exact 0.00e+00-diff GGUF-to-PyTorch tracer, we mapped every decoder layer across pure GQA attention, hybrid Gated-DeltaNet plus Full-Attention, and RL-distilled Qwen2. Every model isolates overthinking control in its final pre-readout MLP blocks.</p>
+          <h2 id="compilers-title">Universal late-MLP surge across five models (0.6B to 8.2B, 4 architectures)</h2>
+          <p class="section-intro">Using an exact 0.00e+00-diff GGUF-to-PyTorch tracer, we mapped every decoder layer across Pure GQA, Hybrid Gated-DeltaNet + Full-Attention, RL-distilled Qwen2, Meta Llama-3.1, and 36-layer Native-RL Qwen3-8B — uncovering universal late-MLP localization plus a sharp 33.5x mid-depth phase transition at L16 in Qwen3-8B.</p>
         </div>
 
         <div class="anatomy-workbench">
           <div class="anatomy-toolbar">
             <div class="segmented" role="tablist" aria-label="Select model layer profile" id="anatomy-tabs">
-              <button class="seg-btn is-active" type="button" role="tab" aria-selected="true" data-anat="qwen3">Qwen3-0.6B (28L GQA)</button>
-              <button class="seg-btn" type="button" role="tab" aria-selected="false" data-anat="qwen35">Qwen3.5-0.8B (Hybrid DeltaNet)</button>
-              <button class="seg-btn" type="button" role="tab" aria-selected="false" data-anat="deepseek">DeepSeek-R1-1.5B (28L Qwen2)</button>
+              <button class="seg-btn is-active" type="button" role="tab" aria-selected="true" data-anat="qwen3">Qwen3-0.6B (28L)</button>
+              <button class="seg-btn" type="button" role="tab" aria-selected="false" data-anat="qwen35">Qwen3.5-0.8B (24L)</button>
+              <button class="seg-btn" type="button" role="tab" aria-selected="false" data-anat="deepseek">DeepSeek-1.5B (28L)</button>
+              <button class="seg-btn" type="button" role="tab" aria-selected="false" data-anat="llama8b">Llama-3.1-8B (32L)</button>
+              <button class="seg-btn" type="button" role="tab" aria-selected="false" data-anat="qwen38b">Qwen3-8B (36L, L16!)</button>
             </div>
             <p class="anatomy-stat" id="anatomy-stat">Compiled layers [18, 20, 22] · Virtual bias std = 0.048 to 0.074 (OOS)</p>
           </div>
@@ -133,31 +137,31 @@
           <div class="anatomy-chart-wrap">
             <svg class="anatomy-svg" id="anatomy-svg" viewBox="0 0 960 250" role="img" aria-label="Measured pre-readout MLP attribution across decoder layers"></svg>
           </div>
-          <p class="caption-note" id="anatomy-caption">Measured pre-readout MLP projection onto the pathology direction across all 27 pre-readout layers (final readout layer excluded to preserve scale). Highlighted cobalt bars show the three compiled target layers.</p>
+          <p class="caption-note" id="anatomy-caption">Measured pre-readout MLP projection onto the pathology direction across all pre-readout layers (final readout layer excluded to preserve scale). Cobalt bars show compiled target layers; amber highlights special architectural transitions.</p>
         </div>
 
         <div class="mechanisms-grid">
           <div class="mechanism-item">
             <h3>Virtual Constant-1 Bias Register (b*)</h3>
-            <p>Modern SwiGLU MLPs omit explicit bias vectors, preventing direct affine thresholds. Because post-RMSNorm activations keep stable anisotropic mean structure across domains, a closed-form ridge vector b* satisfies b* dot x close to 1 out-of-sample (std = 0.020 to 0.074 across all three architectures), enabling clean bias-free threshold gates with zero architectural modifications.</p>
+            <p>Modern SwiGLU MLPs omit explicit bias vectors, preventing direct affine thresholds. Because post-RMSNorm activations keep stable anisotropic mean structure, a closed-form ridge vector b* satisfies b* dot x close to 1 across all five models — tightening even further at 8B scale (std = 0.011 to 0.019 on Llama-8B; 47x to 52x SwiGLU gate selectivity on Qwen3-8B).</p>
           </div>
           <div class="mechanism-item">
             <h3>Null-Space-Gated Oblique Surgery (oblique_res)</h3>
-            <p>Solves a rank-one update in W_down whose left detector lies orthogonal to the top-64 preservation subspace of normal text and copying, steering stalled activations toward clean think-tag resolution. Cuts WikiText-2 perplexity penalty nearly tenfold over unconditional ablation (+0.141 vs +1.338) and ranks first on 3 of 3 architectures at 8-bit (+6.00 pp pooled, p = 0.000130, 20% to 30% faster).</p>
+            <p>Solves a rank-one update in W_down orthogonal to the top-64 preservation subspace of normal text and copying, steering stalled activations toward clean think-tag resolution. Across all 5 models at Q8_0 (N = 1,200, M = 750 clusters), gains +5.50 pp over baseline (p = 7.20e-7, cl_p &lt; 1e-4) and +5.33 pp over random noise (p = 2.40e-6); +4.86 pp across all precisions (N = 2,550, p = 3.75e-10).</p>
           </div>
           <div class="mechanism-item">
             <h3>Nonlinear Dormant SwiGLU Compilation (BA-WSC)</h3>
-            <p>Compiles an IF-THEN threshold gate directly into 32 (or 256) lowest-RMS dormant SwiGLU neurons via b* and gauge factor eta. Because SiLU suppresses negative pre-activations exponentially, normal text sees nearly zero perplexity drift (-0.018 to +0.028 across all three models) while significantly raising think-tag closure across every family.</p>
+            <p>Compiles an IF-THEN threshold gate directly into 32 or 256 lowest-RMS dormant SwiGLU neurons (only 1.79% of Llama-8B and 2.08% of Qwen3-8B FFN width). Gains +3.92 pp across all 5 models at Q8_0 (p = 0.00051, cl_p = 0.00050) while achieving strictly negative WikiText-2 ΔPPL at every precision on Qwen3-8B (-0.030, -0.024, -0.007) with 0.0 pp Copy-90 loss.</p>
           </div>
         </div>
 
         <div class="transfer-strip">
           <div class="transfer-copy">
-            <h3>Zero-shot transfer proves metacognitive stopping, not math memorization</h3>
-            <p>Calibrated strictly on math, exact-copy, and WikiText-2 with zero science questions anywhere in calibration or development, the exact same frozen Qwen3-0.6B edits generalize to out-of-distribution GSM8K-100 (+9.0 pp vs baseline p = 0.049, +16.0 pp vs random noise p = 0.0001, 30% faster wall time) and zero-shot ARC-Challenge science (+15.0 pp for oblique surgery p = 0.0003; +11.0 pp for BA-WSC p = 0.0074), while preserving Copy-90 retrieval intact.</p>
+            <h3>Five-model meta-analysis &amp; zero-shot science transfer</h3>
+            <p>Math-calibrated edits transfer zero-shot to non-math ARC-Challenge science (+15.0 pp oblique p = 0.0003; +11.0 pp BA-WSC p = 0.0074) and OOD GSM8K (+9.0 pp, 30% faster wall time on Qwen3-0.6B; +7.0 pp on Llama-8B, where bawsc256 is the sole arm significantly beating baseline across N = 590 pooled Q8_0 items, p = 0.0298). On 8.19B Qwen3-8B (N = 300), oblique beats random noise by +8.67 pp (cl_p = 0.00015) and bawsc256 beats random by +7.33 pp (cl_p = 0.00305).</p>
           </div>
-          <button class="figure-thumb-btn" type="button" data-fig="./papers/figures/p1_fig3_ood_and_cross_arch.png" data-title="Paper 1 Figure 3: Out-of-distribution GSM8K, zero-shot science ARC-100, and three-architecture Q8_0 stochastic replication">
-            <img src="./papers/figures/p1_fig3_ood_and_cross_arch.png" alt="OOD GSM8K, zero-shot ARC-Challenge, and three-architecture Q8_0 replication chart" loading="lazy">
+          <button class="figure-thumb-btn" type="button" data-fig="./papers/figures/p1_fig3_ood_and_cross_arch.png" data-title="Paper 1 Figure 3: Five-model Q8_0 stochastic replication (N = 1,200 pooled), OOD GSM8K, zero-shot ARC-100, and Llama-8B pooled transfer">
+            <img src="./papers/figures/p1_fig3_ood_and_cross_arch.png" alt="Five-model Q8_0 replication, N=1,200 meta-analysis, and zero-shot ARC-Challenge transfer chart" loading="lazy">
             <span class="thumb-hint">Inspect full-resolution figure</span>
           </button>
         </div>
@@ -167,21 +171,23 @@
     <section class="section section-dark" id="quantization" aria-labelledby="quant-title">
       <div class="container">
         <div class="section-head">
-          <h2 id="quant-title">Why four-bit quantization shreds weight edits, and the zero-byte fix</h2>
-          <p class="section-intro">Quantizing small reasoning models to Q4_0 or Q3_K_M triggers 2.3x to 8.2x repetition-loop explosions. Worse, standard floating-point weight edits break inside GGUF block quantization because edited weights share FP16 block scales with unedited neighbors. Permuting dormant SwiGLU neurons into a dedicated hardware block fixes this structurally at zero byte and latency cost.</p>
+          <h2 id="quant-title">Why block quantization shreds weight edits across 8 formats, and the zero-byte fix</h2>
+          <p class="section-intro">Standard floating-point weight edits shatter across GGUF, AWQ/GPTQ, Sym-INT4, and BitsAndBytes NF4/FP4 because edited weights share group scales with unedited neighbors. Theorem 1 (k = G) and Generalized Corollary 1 (GGUF K-quants S = 256 &amp; BitsAndBytes Double Quantization S_2 = 16,384) solve this universally at zero byte and latency cost.</p>
         </div>
 
         <div class="block-lab">
           <div class="lab-controls">
             <div class="segmented segmented-dark" role="tablist" aria-label="Select quantization alignment mode" id="lab-mode-tabs">
-              <button class="seg-btn is-active" type="button" role="tab" aria-selected="true" data-mode="scattered">Scattered edit (Prior WSP)</button>
-              <button class="seg-btn" type="button" role="tab" aria-selected="false" data-mode="thm1">Theorem 1 (k = 32, Q4_0)</button>
-              <button class="seg-btn" type="button" role="tab" aria-selected="false" data-mode="cor1">Corollary 1 (k = 256, Q3_K_M)</button>
+              <button class="seg-btn is-active" type="button" role="tab" aria-selected="true" data-mode="scattered">Unaligned (Prior WSP)</button>
+              <button class="seg-btn" type="button" role="tab" aria-selected="false" data-mode="thm1">Theorem 1 (k = G)</button>
+              <button class="seg-btn" type="button" role="tab" aria-selected="false" data-mode="cor1">Corollary 1 (k = 128/256)</button>
             </div>
-            <div class="segmented segmented-dark" role="tablist" aria-label="Select model for llama-quantize audit" id="lab-model-tabs">
+            <div class="segmented segmented-dark" role="tablist" aria-label="Select model or quantizer for audit" id="lab-model-tabs">
               <button class="seg-btn is-active" type="button" role="tab" aria-selected="true" data-lmodel="qwen3">Qwen3-0.6B</button>
               <button class="seg-btn" type="button" role="tab" aria-selected="false" data-lmodel="qwen35">Qwen3.5-0.8B</button>
-              <button class="seg-btn" type="button" role="tab" aria-selected="false" data-lmodel="deepseek">DeepSeek-R1-1.5B</button>
+              <button class="seg-btn" type="button" role="tab" aria-selected="false" data-lmodel="deepseek">DeepSeek-1.5B</button>
+              <button class="seg-btn" type="button" role="tab" aria-selected="false" data-lmodel="llama8b">Llama-8B GGUF</button>
+              <button class="seg-btn" type="button" role="tab" aria-selected="false" data-lmodel="awqnf4">AWQ/GPTQ &amp; NF4</button>
             </div>
           </div>
 
@@ -192,12 +198,12 @@
                 <span><i class="swatch swatch-col"></i>Scale-corrupted neighbor</span>
                 <span><i class="swatch swatch-clean"></i>Bit-identical neighbor block</span>
               </div>
-              <div class="superblock-grid" id="superblock-grid" aria-label="256-weight GGUF super-block hardware grid divided into eight 32-weight sub-blocks"></div>
+              <div class="superblock-grid" id="superblock-grid" aria-label="256-weight quantization super-block hardware grid divided into eight 32-weight sub-blocks"></div>
             </div>
 
             <div class="lab-readout" id="lab-readout" aria-live="polite">
               <div class="readout-row">
-                <span class="readout-label">Real llama-quantize cosine survival</span>
+                <span class="readout-label">Real quantizer cosine survival</span>
                 <span class="readout-value" id="ro-cos">0.379</span>
               </div>
               <div class="readout-row">
@@ -205,31 +211,32 @@
                 <span class="readout-value" id="ro-col">2.25724</span>
               </div>
               <div class="readout-row">
-                <span class="readout-label">Collateral reduction vs. sparse64</span>
+                <span class="readout-label">Collateral reduction vs. unaligned</span>
                 <span class="readout-value" id="ro-drop">1x baseline</span>
               </div>
               <div class="readout-row">
                 <span class="readout-label">Dormant FFN neuron budget</span>
                 <span class="readout-value" id="ro-budget">64 / 3,072 (2.08%)</span>
               </div>
-              <p class="lab-explain" id="ro-explain">Scattered edits land across many 32-weight blocks and 256-weight super-blocks, shifting shared FP16 scales and corrupting hundreds of unedited weights.</p>
+              <p class="lab-explain" id="ro-explain">Scattered edits land across many hardware groups and super-blocks, shifting shared scales and corrupting unedited weights.</p>
             </div>
           </div>
         </div>
 
         <div class="crossover-band">
           <div class="crossover-prose">
-            <h3>Behavioral proof across two independent architectures</h3>
-            <p>Block alignment is not just a tensor-norm metric. When we deploy the exact same frozen edits from 8-bit down to 4-bit and 3-bit, diffuse oblique surgery degrades as quantization collateral builds, while block-aligned BA-WSC holds steady and takes first place.</p>
-            <p>On hybrid Qwen3.5-0.8B (Q8_0 to Q4_0), diffuse oblique drops from 10 to 7 solved while BA-WSC climbs from 3 to 15 (exact permutation crossover p = 0.00336). On DeepSeek-R1-1.5B (Q8_0 to Q4_0 to Q3_K_M), BA-WSC holds a flat +6, +6, +6 advantage over baseline across every bit-width while diffuse oblique slides from +10 to +4 to -3. Combined two-model Fisher crossover significance reaches p = 0.00210 (Clean-EOS) and p = 0.00530 (standard).</p>
-            <p>Compiling directly on the dequantized low-bit model itself (Post-Quantization Weight-Space Healing, PQ-BA-WSC) beats floating-point transfer at both bit-widths on Qwen3-0.6B, healing 83% of the 4-bit cliff with oblique surgery (p = 0.0041) and ranking first overall at 3-bit Q3_K_M (+68% relative gain, p = 0.0044, 19x less perplexity damage than unconditional WSP).</p>
+            <h3>Behavioral proofs across 0.8B, 1.5B, and 8.0B — plus honest 8B Pareto boundary</h3>
+            <p>Block alignment drives live behavioral wins across scales. On hybrid Qwen3.5-0.8B (Q8 to Q4) and DeepSeek-R1-1.5B (Q8 to Q4 to Q3), diffuse oblique degrades at low bit-widths while BA-WSC overtakes it (replicated crossovers: p = 0.00336 and p = 0.0663; 2-model Fisher p = 0.00210). On Qwen3-0.6B, Post-Quantization Healing (PQ-BA-WSC) wins #1 at 3-bit (+68% rel., p = 0.0044).</p>
+            <p>At 8B scale on Llama-3.1-8B Q3_K_M, super-block Corollary 1 packing (bawsc256, 1.79% of d_ff) delivers the first 8B behavioral proof of Corollary 1: beating k=32 (+8.0 pp MATH p = 0.0357; +5.68 pp pooled N = 440, p = 0.0022), ba_wsc_noop_256 (+11.3 pp, p = 0.0076), baseline (p = 0.0151), and oblique (p = 0.0245 at 4.3x lower PPL). On live PyTorch CUDA BitsAndBytes NF4, BA-WSC delivers 20.1x cleaner WikiText-2 PPL (+0.0445 vs +0.8953).</p>
+            <p>Honest boundary: on Qwen3-8B Q3_K_M, Q4_K tensor promotion cushions dense oblique's accuracy (27.3% vs 21.3%) while bawsc256 still wins strictly on perplexity (-0.007 vs +0.164, negative ΔPPL at all three precisions).</p>
           </div>
           <div class="crossover-visual">
-            <div class="segmented segmented-dark" role="tablist" aria-label="Select crossover model" id="cross-tabs">
-              <button class="seg-btn is-active" type="button" role="tab" aria-selected="true" data-cross="qwen35">Qwen3.5-0.8B (Q8 to Q4)</button>
-              <button class="seg-btn" type="button" role="tab" aria-selected="false" data-cross="deepseek">DeepSeek-R1-1.5B (Q8 to Q3)</button>
+            <div class="segmented segmented-dark" role="tablist" aria-label="Select behavioral proof model" id="cross-tabs">
+              <button class="seg-btn is-active" type="button" role="tab" aria-selected="true" data-cross="qwen35">Qwen3.5-0.8B (Q8→Q4)</button>
+              <button class="seg-btn" type="button" role="tab" aria-selected="false" data-cross="deepseek">DeepSeek-1.5B (Q8→Q3)</button>
+              <button class="seg-btn" type="button" role="tab" aria-selected="false" data-cross="llama8b">Llama-8B Q3_K_M (Cor 1)</button>
             </div>
-            <svg class="crossover-svg" id="crossover-svg" viewBox="0 0 540 280" role="img" aria-label="Precision by method behavioral double crossover plot"></svg>
+            <svg class="crossover-svg" id="crossover-svg" viewBox="0 0 540 280" role="img" aria-label="Behavioral proofs of Theorem 1 and Corollary 1 across 0.8B, 1.5B, and 8B"></svg>
             <p class="caption-note caption-dark" id="cross-caption">Exact 100,000-permutation interaction swing: +15 of 150 items (+10.00 pp), two-sided p = 0.00336. Combined Fisher meta-analysis with DeepSeek-R1-1.5B: chi-squared = 16.82, p = 0.00210.</p>
           </div>
         </div>
@@ -239,22 +246,23 @@
     <section class="section" id="results" aria-labelledby="results-title">
       <div class="container">
         <div class="section-head">
-          <h2 id="results-title">Verified numbers and full-resolution figures</h2>
-          <p class="section-intro">Every value below is programmatically audited against committed raw JSON logs across 206 runs, 18,513 responses, and 25.06 million processed tokens with zero HTTP or parsing errors.</p>
+          <h2 id="results-title">Verified numbers and all nine 300-DPI figures</h2>
+          <p class="section-intro">Every value below is programmatically audited against committed raw JSON logs across 351 verified WSP runs, 33,741 raw responses, and 40.28 million generated tokens with zero HTTP or parsing errors.</p>
         </div>
 
         <div class="ledger-bar">
           <div class="segmented" role="tablist" aria-label="Select evidence table" id="ledger-tabs">
-            <button class="seg-btn is-active" type="button" role="tab" aria-selected="true" data-ledger="p1">Paper 1: Stochastic &amp; OOD</button>
-            <button class="seg-btn" type="button" role="tab" aria-selected="false" data-ledger="p2heal">Paper 2: 4-bit &amp; 3-bit healing</button>
-            <button class="seg-btn" type="button" role="tab" aria-selected="false" data-ledger="t1">Theorem 1 &amp; Corollary 1 audit</button>
+            <button class="seg-btn is-active" type="button" role="tab" aria-selected="true" data-ledger="p1">Paper 1: 5-Model &amp; OOD</button>
+            <button class="seg-btn" type="button" role="tab" aria-selected="false" data-ledger="crossq">Paper 2: 8-Quantizer &amp; NF4</button>
+            <button class="seg-btn" type="button" role="tab" aria-selected="false" data-ledger="p2heal">Paper 2: 4-bit &amp; 3-bit Healing</button>
+            <button class="seg-btn" type="button" role="tab" aria-selected="false" data-ledger="t1">GGUF Theorem 1 &amp; Cor. 1</button>
           </div>
         </div>
 
         <div class="table-wrap" id="ledger-table-wrap" aria-live="polite"></div>
 
         <div class="gallery-block">
-          <h3>All eight publication figures and plain-English overview</h3>
+          <h3>All nine publication figures and plain-English overview</h3>
           <p class="gallery-sub">Click any 300-DPI plate to inspect it at full resolution.</p>
           <div class="gallery-grid" id="figure-gallery"></div>
         </div>
@@ -265,15 +273,15 @@
       <div class="container">
         <div class="section-head">
           <h2 id="papers-title">Read both papers and verify every claim locally</h2>
-          <p class="section-intro">Both manuscripts are authored by Aaryan Kakad (Independent Machine Learning Researcher), released under the MIT License, and packaged with Typst sources, arXiv LaTeX bundles, BibTeX, and an automated verifier.</p>
+          <p class="section-intro">Both December 2026 5-Model, 8-Quantizer Edition manuscripts are authored by Aaryan Kakad (Independent Machine Learning Researcher), released under the MIT License, and packaged with Typst sources, arXiv LaTeX bundles, BibTeX, Colab A100 notebooks, and an automated 72-check verifier.</p>
         </div>
 
         <div class="papers-list">
           <article class="paper-row">
             <div class="paper-info">
               <h3>The Greedy-Perturbation Illusion and Zero-Gradient Control-Flow Compilation in Weight Space</h3>
-              <p class="paper-meta">Companion Paper 1 of 2 · 11 pages, 4 figures, 9 tables, Appendices A to D · 25 of 25 PDF text checks verified</p>
-              <p>Documents the Greedy-Perturbation Illusion (Proposition 1) and Final-Answer Echo Trap, maps the universal late-MLP surge and Virtual Bias Register b* across three architectures, and proves zero-gradient stochastic gains (+6.00 pp pooled, p = 0.000130) plus zero-shot transfer to ARC-Challenge science (+15.0 pp, p = 0.0003).</p>
+              <p class="paper-meta">Companion Paper 1 of 2 (5-Model 0.6B–8.2B Edition) · 14 pages, 4 figures, 9 tables, Appendices A to D · 33 of 33 PDF text checks verified</p>
+              <p>Exposes the Bidirectional Greedy-Perturbation Illusion (Proposition 1, including a spurious p = 0.0490 false negative on Qwen3-8B and 2.7x inflation on Llama-8B) and Final-Answer Echo Trap; maps the universal 5-model late-MLP surge (plus Qwen3-8B L16 33.5x phase transition) and Virtual Bias Register b*; proves zero-gradient stochastic gains across N = 1,200 Q8_0 rollouts (+5.50 pp oblique p = 7.20e-7, +3.92 pp BA-WSC p = 0.00051; +4.86 pp across N = 2,550 p = 3.75e-10) and zero-shot ARC-Challenge science (+15.0 pp, p = 0.0003).</p>
               <p class="paper-links">
                 <a href="https://github.com/AKMessi/weight-space-programming/blob/main/papers/paper1_conditional_wsp_and_greedy_illusion.md" target="_blank" rel="noopener">Markdown source</a>
                 <span>·</span>
@@ -289,9 +297,9 @@
 
           <article class="paper-row">
             <div class="paper-info">
-              <h3>The Quantization Cliff of Weight-Space Programming: Hardware-Aligned Constant-Block Embedding and Post-Quantization Healing</h3>
-              <p class="paper-meta">Companion Paper 2 of 2 · 10 pages, 4 figures, 8 tables, Appendices A to D · 26 of 26 PDF text checks verified</p>
-              <p>Characterizes scale-dependent quantization loop collapse, proves Theorem 1 (k = 32) and Corollary 1 (k = 256) on real llama-quantize across three architectures (cos = 0.996 to 0.99984, 4,514x to 16,685x lower collateral), introduces Post-Quantization Healing (PQ-BA-WSC, first at 3-bit, p = 0.0044), and proves replicated behavioral double crossovers (Fisher p = 0.00210).</p>
+              <h3>The Quantization Cliff of Weight-Space Programming: Universal Hardware-Aligned Block Embedding and Post-Quantization Healing</h3>
+              <p class="paper-meta">Companion Paper 2 of 2 (5-Model, 8-Quantizer Edition) · 11 pages, 5 figures, 8 tables, Appendices A to C · 30 of 30 PDF text checks verified</p>
+              <p>Characterizes scale-dependent quantization collapse across 0.6B–8.2B, proves Theorem 1 (arbitrary group width k = G) and Generalized Corollary 1 (GGUF K-quants S = 256 &amp; BitsAndBytes Double Quantization S_2 = 16,384) across 8 production quantizers (4,514x–16,685x on 0.6B–1.5B GGUF, 8,045x on Llama-8B GGUF with 0.000% unedited altered, 60,737x–93,286x on AWQ/GPTQ INT4/3, 20.1x cleaner live PyTorch CUDA NF4 PPL), proves PQ-BA-WSC (+68% rel. at 3-bit, p = 0.0044), replicated crossovers (Fisher p = 0.00210), and the first 8B behavioral proof of Corollary 1 (Llama-8B Q3_K_M, p = 0.0022).</p>
               <p class="paper-links">
                 <a href="https://github.com/AKMessi/weight-space-programming/blob/main/papers/paper2_quantization_cliff_and_ba_wsc.md" target="_blank" rel="noopener">Markdown source</a>
                 <span>·</span>
@@ -309,7 +317,7 @@
         <div class="repro-grid">
           <div class="repro-col">
             <h3>Reproduce the audit in seconds</h3>
-            <p>No GPU or model weights are required to audit all 44 numerical claims, pooled McNemar and Fisher statistics, Theorem 1 ratios, 49 unit tests, figures, and PDF text.</p>
+            <p>No GPU or model weights are required to audit all 72 numerical claims, 5-model meta-analysis, 8-quantizer collateral ratios, unit tests, 9 figures, and embedded PDF text.</p>
             <div class="snippet-box">
               <pre id="cli-snippet">git clone https://github.com/AKMessi/weight-space-programming.git
 cd weight-space-programming
@@ -320,13 +328,13 @@ PYTHONPATH=src python -m unittest discover -s tests</pre>
 
             <div class="limits-block">
               <h3>Honest limitations and retained negative results</h3>
-              <p>All experiments ran on 0.6B to 1.5B local models using one AMD Radeon RX 6400 (4 GB VRAM, Vulkan) with zero paid compute. Models 2 and 3 used single-seed N = 150 rollouts per bit-width; scaling to 7B to 32B models is straightforward future work since every solver is closed-form. At 8-bit Q8_0, oblique surgery leads raw accuracy while BA-WSC wins on zero perplexity drift and low-bit survival. Earlier failed pilot studies remain intact in the repository as honest scientific provenance.</p>
+              <p>Small-scale runs (0.6B–1.5B) ran locally on one AMD Radeon RX 6400 (4 GB VRAM, Vulkan); 8B GGUF, AWQ/GPTQ, and live PyTorch CUDA BitsAndBytes NF4 runs ran on Google Colab Pro NVIDIA A100-SXM4 GPUs. Disclosed boundaries: Llama-8B's dev ΔPPL &lt;= 0.5 gate constrained oblique to alpha = 0.15; Qwen3-8B Q3_K_M Q4_K tensor promotion cushioned dense oblique's accuracy while bawsc256 still won strictly on perplexity (-0.007 vs +0.164); live NF4 accuracy pairwise tests were null despite a 20.1x PPL win; Qwen3-8B OOD was budget-capped after 13 core study arms (4,894 responses). Earlier negative pilot studies remain intact in git history.</p>
             </div>
           </div>
 
           <div class="repro-col">
             <h3>Cite this work</h3>
-            <p>Both papers and the MIT-licensed repository share pinned SHA-256 dataset and base model manifests for full auditability.</p>
+            <p>Both papers and the MIT-licensed repository share pinned SHA-256 dataset and all five BF16 base model manifests for full auditability.</p>
             <div class="snippet-box">
               <pre id="bibtex-snippet">@article{kakad2026greedy,
   author  = {Aaryan Kakad},
@@ -339,7 +347,7 @@ PYTHONPATH=src python -m unittest discover -s tests</pre>
 @article{kakad2026quantization,
   author  = {Aaryan Kakad},
   title   = {The Quantization Cliff of Weight-Space Programming:
-             Hardware-Aligned Constant-Block Embedding and
+             Universal Hardware-Aligned Block Embedding and
              Post-Quantization Healing},
   year    = {2026},
   url     = {https://github.com/AKMessi/weight-space-programming}
@@ -356,7 +364,7 @@ PYTHONPATH=src python -m unittest discover -s tests</pre>
     <div class="container footer-inner">
       <div>
         <p class="footer-brand">Aaryan Kakad · Independent Machine Learning Researcher</p>
-        <p class="footer-sub">206 runs · 18,513 raw responses · 25,058,989 tokens · 0 errors · AMD Radeon RX 6400 4 GB (llama.cpp build 8864)</p>
+        <p class="footer-sub">5 models (0.6B–8.2B) · 8 quantizers · 351 WSP runs · 33,741 raw responses · 40.28M tokens · 0 errors · RX 6400 4 GB + Colab Pro A100</p>
       </div>
       <div class="footer-links">
         <a href="https://github.com/AKMessi/weight-space-programming" target="_blank" rel="noopener">GitHub repository</a>

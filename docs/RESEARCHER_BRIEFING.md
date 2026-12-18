@@ -1,8 +1,8 @@
 # Weight-Space Programming & Quantization Survival: Complete Technical Briefing
 
 **Repository:** `AKMessi/weight-space-programming`  
-**Hardware Envelope:** Single consumer AMD Radeon RX 6400 (4 GB VRAM, Vulkan via `llama.cpp`) + CPU PyTorch (zero gradients, zero backpropagation, zero cloud GPUs, zero external API calls)  
-**Status:** **ALL THREE MODELS (`Qwen3-0.6B`, `Qwen3.5-0.8B`, `DeepSeek-R1-Distill-Qwen-1.5B`) 100% COMPLETE** across all held-out benchmarks, quantization matrices, 8 publication 300-DPI figures (`papers/figures/`), and both programmatically verified research papers (`papers/`).
+**Hardware Envelope:** Local AMD Radeon RX 6400 (4 GB VRAM, Vulkan via `llama.cpp`) for `0.6B–1.5B` + Google Colab Pro NVIDIA A100-SXM4 (40 GB / 80 GB, CUDA `sm_80`) for `8B` (`Llama-8B`, `Qwen3-8B`) and live PyTorch CUDA `BitsAndBytes NF4` + `AWQ/GPTQ` audits (zero target-model training, zero backpropagation, zero gradient updates)  
+**Status:** **ALL FIVE MODELS (`Qwen3-0.6B`, `Qwen3.5-0.8B`, `DeepSeek-R1-Distill-Qwen-1.5B`, `DeepSeek-R1-Distill-Llama-8B`, `Qwen/Qwen3-8B`) AND ALL EIGHT PRODUCTION QUANTIZERS 100% COMPLETE** (`351` verified WSP runs, `33,741` raw inference responses, `40,280,717` generated completion tokens, `0` errors), with **9 publication 300-DPI figures (`papers/figures/`)**, **`five_model_meta_analysis.json`**, and **both programmatically verified camera-ready PDFs (`papers/`, 14 pp & 11 pp)**.
 
 ---
 
@@ -30,12 +30,15 @@ Instead of polishing weak synthetic demos, we archived the old pilot cleanly (`a
    - **Development (`dev_math_60`):** Disjoint MATH-train slice used solely to select layer targets and scalar doses $\alpha$, frozen in git before touching held-out data.
    - **Untouched Held-Out Confirmation (`test_*`):** Stratified `MATH-500-strat150` (proportional across Levels 1–5), OOD `GSM8K-100`, zero-shot non-math science `ARC-Challenge-100` (zero science data ever seen in calibration or dev), `Copy-90` (exact copy, key-value retrieval, cycle induction), and 32-chunk `WikiText-2` test perplexity.
    - **Mandatory Controls:** Every held-out claim is tested against (a) unedited baseline, (b) **Frobenius-norm-matched isotropic Gaussian noise** in the exact same layers (`random_matched`), (c) **prior unconditional subspace excision** (`uncond`, Takehi / Steer2Edit style), and (d) exact no-op permutation (`ba_wsc_noop`) in quantization studies, using exact paired two-sided McNemar tests and 100,000-iteration problem-clustered sign-permutation tests.
-4. **Three Architecturally Distinct Models:**
+4. **Five Architecturally Distinct Models (`0.6B → 8.2B`, Four Architectural Families) & Eight Production Quantizers:**
    - **Model 1:** `Qwen3-0.6B` (28L Pure GQA Transformer + QK-Norm, $d=1024, d_{\text{ff}}=3072$)
    - **Model 2:** `Qwen3.5-0.8B` (24L Hybrid **18 Gated-DeltaNet + 6 Full-Attention**, $d=1024, d_{\text{ff}}=3584$)
-   - **Model 3:** `DeepSeek-R1-Distill-Qwen-1.5B` (28L Pure Qwen2 RL-distilled, $d=1536, d_{\text{ff}}=8960$, $2.5\times$ larger)
+   - **Model 3:** `DeepSeek-R1-Distill-Qwen-1.5B` (28L Pure Qwen2 RL-distilled, $d=1536, d_{\text{ff}}=8960$)
+   - **Model 4:** `DeepSeek-R1-Distill-Llama-8B` (32L RL-distilled Meta Llama-3.1, $d=4096, d_{\text{ff}}=14336$)
+   - **Model 5:** `Qwen/Qwen3-8B` (36L Native-RL GQA + QK-Norm, $d=4096, d_{\text{ff}}=12288$, sharp `33.5×` mid-depth phase transition at `L16`)
+   - **8 Production Quantizers Audited:** `GGUF Q8_0 / Q4_0 / Q4_K_M / Q3_K_M`, `AWQ/GPTQ INT4` & `INT3` (`G=128`), `Sym-INT4` (`G=128`), and live PyTorch CUDA `BitsAndBytes NF4` & `FP4` (`G=64`, Double Quantization `S_2 = 16,384`).
 
-This transformed the repository into **two cohesive, publication-grade research papers** built on **four closed-form inventions**, **two newly identified evaluation traps**, **one formal hardware-alignment theorem + corollary**, and **over 15,000 logged, checksum-verified inference traces**.
+This transformed the repository into **two cohesive, publication-grade research papers** built on **four closed-form inventions**, **two newly identified evaluation traps** (including the Bidirectional Greedy-Perturbation Illusion at `0.6B → 8.2B`), **one universal hardware-alignment theorem + generalized multi-level corollary**, and **`33,741` logged, checksum-verified WSP inference responses (`0` errors)**.
 
 ---
 
@@ -274,6 +277,31 @@ Evaluating the exact same 5 frozen arms on 100% untouched `MATH-500-strat150` ac
 
 ---
 
+### 4.3 8B Scale-Up & Universal 8-Quantizer Breakthroughs (Models 4 & 5: `Llama-8B`, `Qwen3-8B`, `AWQ/GPTQ`, Live PyTorch CUDA `NF4`)
+
+1. **Five-Model Pooled Meta-Analysis (`research/wsp/five_model_meta_analysis.json`, 100k exact clustered sign-permutations, `M = 750` unique model×item clusters):**
+   - `Q8_0` all 5 models (`N = 1,200`): `random_matched` = `+0.17 pp` Clean-EOS (`67/65, p = 0.931, cl_p = 0.928`) & `+0.08 pp` STD (`p = 1.000`); **`oblique_res` = `+5.50 pp` vs base (`121/55, p = 7.20e-7, cl_p < 1e-4`) & `+5.33 pp` vs random (`123/59, p = 2.40e-6, cl_p < 1e-4`)**; **`BA-WSC` = `+3.92 pp` vs base (`112/65, p = 0.00051, cl_p = 0.00050`) & `+3.75 pp` vs random (`108/63, p = 0.00072, cl_p = 0.00118`)**.
+   - Single-seed `s42` strictly independent (`N = 750`): `oblique` vs random `+6.27 pp (p = 4.03e-6)`; `BA-WSC` vs random `+4.67 pp (p = 0.00027)`; `random` `-0.93 pp (p = 0.489)`.
+   - All-precisions (`Q8_0 + Q4_0 + Q3_K_M`, `N = 2,550`): `oblique` **`+4.86 pp (258/134, p = 3.75e-10, cl_p < 1e-4)`**; `BA-WSC` **`+3.84 pp (241/143, p = 6.50e-7, cl_p = 2.0e-5)`**.
+2. **Model 4 (`DeepSeek-R1-Distill-Llama-8B`, 32L Meta Llama-3.1, `d_ff = 14,336`, `9,334` GGUF + `1,000` NF4 responses, `0` errors):**
+   - Tightest Virtual Constant-1 Bias Register across all 5 models (`vb_std = 0.0107–0.0190`).
+   - Greedy-Perturbation Illusion at `8B`: greedy inflated `bawsc256_res` `2.7×` (`+10.00 pp, p=0.0041` -> `+3.67 pp` stochastic `N=300`) while `random_matched` gained `+4.67 pp` greedy.
+   - `Q8_0` pooled across all 4 held-out suites (`N = 590`: MATH-300, Copy-90, GSM8K-100, ARC-100): `bawsc256_res` is the sole arm significantly beating baseline (`58.31%` vs `54.58%`, `p = 0.0298`, `ΔPPL = +0.050`).
+   - Real `llama-quantize` Corollary 1 (`blk.25.ffn_down`): `oblique` alters `75.5%` of unedited weights (`cos = 0.5466, col = 0.3957`); `BA-WSC k=256` (`1.79%` of `d_ff`) hits **`cos = 0.99744, col = 0.00030, 0.000%` unedited altered** (`8,045×` vs `uncond`, `1,319×` vs `oblique`, `145×` vs `k=32`).
+   - **First `8B` Behavioral Proof of Corollary 1 (`Llama-8B Q3_K_M`, `N = 440`):** `bawsc256_res` (`48.7%` MATH Clean-EOS, `61.14%` pooled `#1` on all 4 benchmarks) significantly beats `bawsc32_res` (`+8.0 pp, p = 0.0357` MATH; `+5.68 pp, p = 0.0022` pooled), `ba_wsc_noop_256` (`+11.3 pp, p = 0.0076`), `baseline` (`p = 0.0151` pooled), and `oblique_res` (`p = 0.0245` pooled, `4.3×` lower PPL).
+3. **Universal 8-Quantizer Proof & Live PyTorch CUDA `BitsAndBytes NF4` (`research/wsp/deepseek_r1_llama_8b_cross_quant/`):**
+   - `AWQ/GPTQ INT4` (`G=128`): `BA-WSC k=128` hits `cos = 0.9949, col = 0.000018, 0.000%` unedited altered — **`60,737×` lower collateral vs `sparse64`** (`5,686×` purely from matching `k=128` vs `k=64`!).
+   - `AWQ/GPTQ INT3` (`G=128`): **`93,286×` drop** (`10,637×` from `k=64→128`); `Sym-INT4`: **`72,208×` drop**.
+   - **Generalized Corollary 1 — Level-2 Double Quantization Coupling (`BnB NF4/FP4`, `S_2 = 256×64 = 16,384 > 14,336`):** Constant Frobenius residual (`≈ 0.422`) whose relative collateral halves monotonically `k=64 → 128 → 256`.
+   - **Live PyTorch CUDA `NF4` (`1,000` responses, `0` errors):** `BA-WSC k=64` delivers **`20.1×` cleaner WikiText-2 PPL** than `oblique` (`+0.0445` vs `+0.8953`) and ranks `#1` on NF4 `MATH-150` Clean-EOS (`46.0%` vs `45.3%` base / `44.7%` oblique; pairwise accuracy McNemar null `p = 0.45–1.00`).
+4. **Model 5 (`Qwen/Qwen3-8B`, 8.19B Native-RL GQA, 36L, `4,894` responses, `0` errors):**
+   - **Bidirectional Greedy Illusion — Spurious Significant False Negative:** Pure `random_matched` drops `-6.00 pp` (`24.0% → 18.0%`, exact `p = 0.0490`!) at greedy `temp=0.0`, then collapses to `-0.33 pp` STD (`cl_p = 1.000`) / `-1.00 pp` EOS (`cl_p = 0.680`) at stochastic `N = 300`.
+   - **Two-Stage Surge Discovery:** `AUROC_x = 1.0000` across all 31 layers `L5–L35` with a sharp **`33.5×` mid-depth phase transition at `L16`** (`MLPProj: 0.58 → 19.49`).
+   - **Strongest Single-Model Causal Proof + Strictly Negative `ΔPPL`:** `Q8_0` (`N = 300`): `oblique` beats `random` `+8.67 pp (cl_p = 0.00015)`; `bawsc256` beats `random` `+7.33 pp (cl_p = 0.00305)` with **`ΔPPL = -0.030`**. Across all 3 precisions (`N = 600`): `oblique` `+8.67 pp (p = 5.26e-9)`, `bawsc256` `+6.00 pp (p = 2.57e-5)` with **strictly negative `ΔPPL` at every precision (`-0.030, -0.024, -0.007`)** and `0.0 pp` `Copy-90` loss.
+   - **Honest 8B Pareto Boundary:** On `Qwen3-8B Q3_K_M`, `oblique` (`27.3%`) did not collapse vs `bawsc256` (`21.3%`) because `llama.cpp` promotes `ffn_down` to `Q4_K` inside `Q3_K_M` on 8B models, cushioning dense accuracy while `bawsc256` still wins strictly on perplexity (`-0.007` vs `+0.164`).
+
+---
+
 ## 5. Honest Limitations, Negative Results & Boundary Conditions
 
 A credible ML researcher will immediately ask where our methods fail or have tradeoffs. Every negative result is logged and reported transparently:
@@ -281,21 +309,22 @@ A credible ML researcher will immediately ask where our methods fail or have tra
 1. **Precision-regime boundary between `oblique_res` and `BA-WSC`:** At high precision (`Q8_0`), `oblique_res` is stronger than `BA-WSC` on `Qwen3-0.6B` (`40.7%` vs `38.0%`, where `bawsc32_a0.25` reaches significance on `</think>` close `p=0.020`, limit `p=0.025`, token length `p=0.0071`, and zero-shot `ARC +11pp p=0.0074`, but `cl_p = 0.255` on pooled MATH EOS) and on `Qwen3.5-0.8B` (`10` vs `3/150`, `p=0.039`). Conversely, when strong edits meet 4-bit/3-bit quantization (`Qwen3.5 Q4_0` or `Qwen3 Q3_K_M`), block-aligned `BA-WSC` / `PQ-BA-WSC` wins decisively.
 2. **High-dose echo sensitivity:** Over-driving `BA-WSC` without post-`</think>` gating (`a=0.70` on `Qwen3-0.6B`) causes post-answer repetition loops (`32.0%` Clean-EOS), proving strict Clean-EOS validation is mandatory during dev dose selection.
 3. **Permutation quantization variance (`ba_wsc_noop`):** While SwiGLU permutation $P$ is $0.000000$-diff in floating point, re-binning neighbor neurons into shifted 32-element quantization blocks introduces small non-zero quantization noise (`Q4_0`: `32/150` vs `35/150`, `p = 0.607`; `Q3_K_M`: `20/150` vs `19/150`, `p = 1.000`). Including `ba_wsc_noop` as a mandatory control isolates true circuit gains from permutation noise.
-4. **Neuron budget tradeoff of Corollary 1 ($k=256$):** Evicting 256 dormant neurons uses `8.3%` of `d_ff=3072` in 0.6B (where $k=32$ is preferable for behavioral compilation if minimal eviction is desired), versus only **`2.86%` of `d_ff=8960` in 1.5B** — meaning Corollary 1 becomes progressively cheaper at larger model scales.
-5. **Model scale:** All experiments run on 0.6B–1.5B reasoning models due to the 4 GB VRAM hardware envelope (scaling the closed-form linear algebra to 7B–32B is $O(d_{\text{ff}} d_{\text{model}})$ per layer and requires zero backprop, left as future work). Additionally, at 3-bit `Q3_K_M` on 1.5B `DeepSeek-R1`, `uncond_a0.8` unexpectedly reached `59/150` EOS (`p = 0.071` vs base) despite `cos = 0.236` directional distortion—reported transparently in Paper 2 Section 8.
+4. **Neuron budget tradeoff of Corollary 1 ($k=256$):** Evicting 256 dormant neurons uses `8.3%` of `d_ff=3072` in 0.6B, dropping to `2.86%` in 1.5B (`d_ff=8960`), `2.08%` in `Qwen3-8B` (`12,288`), and just **`1.79%` in `Llama-8B` (`14,336`)** — proving Corollary 1 becomes progressively cheaper at larger scales.
+5. **Scale & Budget Boundaries (Now Verified Up to `8.2B`!):** We scaled end-to-end across `0.6B → 8.2B` (`Llama-3.1-8B` and `Qwen3-8B`). Disclosed boundaries: (i) on `Llama-8B`, our `ΔPPL <= 0.5` dev gate rejected `oblique α=0.25` and constrained `α=0.15`; (ii) on `Qwen3-8B Q3_K_M`, `Q4_K` tensor promotion kept `oblique`'s accuracy ahead of `bawsc256` (`27.3%` vs `21.3%`) while `bawsc256` won strictly on perplexity (`-0.007` vs `+0.164`); (iii) live PyTorch `NF4` won `20.1×` on PPL with statistically null pairwise accuracy (`p = 0.45–1.00`); (iv) `Qwen3-8B` `GSM8K`/`ARC` OOD was cleanly skipped by the 6.0h Colab budget guard after completing all 13 core study arms (`4,894` responses); and (v) on `DeepSeek-R1-1.5B Q3_K_M`, `uncond_a0.8` unexpectedly reached `59/150` EOS (`p = 0.071`) despite `cos = 0.236`.
 
 ---
 
 ## 6. Two Complete Verified Papers & Reproducibility Index
 
-- **Paper 1:** [papers/paper1_conditional_wsp_and_greedy_illusion.md](../papers/paper1_conditional_wsp_and_greedy_illusion.md) — *The Greedy-Perturbation Illusion and Zero-Gradient Control-Flow Compilation in Weight Space* (4 embedded 300-DPI figures).
-- **Paper 2:** [papers/paper2_quantization_cliff_and_ba_wsc.md](../papers/paper2_quantization_cliff_and_ba_wsc.md) — *The Quantization Cliff of Weight-Space Programming: Hardware-Aligned Constant-Block Embedding and Post-Quantization Healing* (4 embedded 300-DPI figures).
-- **Programmatic Paper Verification:** `scripts/wsp_verify_papers.py` (verifies every number, statistical test, figure, and `0`-error log integrity across all 3 models).
+- **Paper 1:** [Paper1_Greedy_Perturbation_Illusion_and_Zero_Gradient_WSP_Kakad2026.pdf](../papers/Paper1_Greedy_Perturbation_Illusion_and_Zero_Gradient_WSP_Kakad2026.pdf) (14 pp, 4 figures) · [Markdown](../papers/paper1_conditional_wsp_and_greedy_illusion.md) — *The Greedy-Perturbation Illusion and Zero-Gradient Control-Flow Compilation in Weight Space*.
+- **Paper 2:** [Paper2_Quantization_Cliff_and_BA_WSC_Kakad2026.pdf](../papers/Paper2_Quantization_Cliff_and_BA_WSC_Kakad2026.pdf) (11 pp, 5 figures) · [Markdown](../papers/paper2_quantization_cliff_and_ba_wsc.md) — *The Quantization Cliff of Weight-Space Programming: Universal Hardware-Aligned Block Embedding and Post-Quantization Healing*.
+- **Programmatic Paper Verification:** `scripts/wsp_verify_papers.py` (verifies all 72 claims, 5-model meta-analysis, 8-quantizer ratios, 9 figures, both PDFs, and `33,741` `0`-error raw WSP logs).
 
 ### Key Code & Immutable Evidence Paths
 - Core library: `src/wsp/compiler.py`, `src/wsp/gguf_patch.py`, `src/wsp/gguf_to_torch.py`, `src/wsp/pq_loader.py`, `src/wsp/llama_eval.py`, `src/wsp/math_grader.py`
-- Model 1 (`Qwen3-0.6B`) logs: `research/wsp/qwen3_0.6b/{layer_profile,theorem1_quant_audit,corollary1_superblock_audit,dev_results,test_primary_math150,stochastic_pooled_stats,ood_gsm8k_arc_results,quant_matrix_stoch_results}.json`
-- Model 2 (`Qwen3.5-0.8B`) logs: `research/wsp/qwen35_0.8b/{layer_profile,theorem1_quant_audit,corollary1_superblock_audit,dev_dose_selection,test_heldout_results,heldout_stats_audit}.json`
-- Model 3 (`DeepSeek-R1-1.5B`) logs: `research/wsp/deepseek_r1_1.5b/{baseline_regraded,layer_profile,theorem1_quant_audit,corollary1_superblock_audit,dev_dose_selection}.json`
+- Models 1–3 (`0.6B`, `0.8B`, `1.5B`): `research/wsp/{qwen3_0.6b,qwen35_0.8b,deepseek_r1_1.5b}/`
+- Model 4 (`Llama-8B` GGUF + 8-quantizer & live NF4): `research/wsp/deepseek_r1_llama_8b/` & `research/wsp/deepseek_r1_llama_8b_cross_quant/`
+- Model 5 (`Qwen3-8B`): `research/wsp/qwen3_8b/`
+- 5-Model Meta-Analysis: `research/wsp/five_model_meta_analysis.json` (`scripts/wsp_meta_analysis.py`)
 - Complete chronological research journal: `research/JOURNAL.md`
-- Visual summaries: `research/wsp/figures/wsp_simple_infographic.png`, `research/wsp/figures/wsp_research_infographic.png`
+- Publication figures (`9 × 300 DPI`): `papers/figures/` (`scripts/wsp_generate_all_paper_figures.py`)
